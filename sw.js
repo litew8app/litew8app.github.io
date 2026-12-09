@@ -6,7 +6,7 @@
 // own "setrep-beta-" names and each copy only ever cleans up its own caches.
 const BETA = /\/beta\//.test(self.location.pathname);
 const P = BETA ? "setrep-beta-" : "setrep-";
-const CACHE = P + "v10";
+const CACHE = P + "v11";
 // Photo line-up files (vendor/, ~16 MB) live in their own cache that app updates don't wipe.
 // They're only downloaded the first time you compare photos. Bump this name only if vendor/ files change.
 const VENDOR_CACHE = P + "vendor-v1";
@@ -21,6 +21,7 @@ const FILES = [
   "icons/icon-192-v3.png",
   "icons/icon-512-v3.png",
   "icons/icon-maskable-512-v3.png",
+  "icons/badge-96-v1.png",
   "fonts/saira-condensed-latin-600-normal.woff2",
   "fonts/saira-condensed-latin-700-normal.woff2",
   "fonts/saira-condensed-latin-800-normal.woff2",
@@ -97,7 +98,7 @@ self.addEventListener("push", e => {
   e.waitUntil(Promise.all([
     self.registration.showNotification(d.title || "LITEW8", {
       body: d.body || "You have new notifications", tag: d.tag || "litew8-notes", renotify: true,
-      icon: base + "icons/icon-192-v3.png", badge: base + "icons/icon-192-v3.png", data: { url: d.url || base + "?open=notes" }
+      icon: base + "icons/icon-192-v3.png", badge: base + "icons/badge-96-v1.png", data: { url: d.url || base + "?open=notes" }
     }),
     self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge(d.n || 1).catch(() => {}) : null
   ]));

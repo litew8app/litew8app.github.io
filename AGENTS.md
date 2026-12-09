@@ -319,7 +319,8 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   projects with the existing FIREBASE_SA_* keys: per phone, notes newer than `last` (or `at`) → one notification
   ("… (+N more)"), then `last` moves on (admin-only field); 404/410 deletes the phone. The VAPID key pair is made by the
   job on first run: private in `config/push` (no client access), public in `config/pushkey`. `sw.js` shows the
-  notification (`push`), sets the app icon badge, and on tap focuses the open app (postMessage → `openNotes()`) or opens
+  notification (`push`; small Android status-bar icon = `icons/badge-96-v1.png`, white fist + dumbbell on clear, made by
+  `tools/make-badge.py`, because Android paints that icon solid white by shape), sets the app icon badge, and on tap focuses the open app (postMessage → `openNotes()`) or opens
   `?open=notes`; social.js clears the icon badge when the app is visible. Wording in send-push.mjs `line()` mirrors `noteLine()`.
   `pushBanner()` shows a "Turn on" banner under the top bar (signed in, push off or iPhone not installed). Gone once
   they turn push on. Each ✕ snoozes it (`PB_SNOOZE`: 3 days, then 7); after the 3rd ✕ it never shows again on that
