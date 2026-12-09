@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-08
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -296,6 +296,20 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   the original creator (kept when a friend re-imports it, and shared in the summary); the Routines tab shows
   "From <name> @<username>" under the title, and the name uses the creator ("Amy's Arm Blaster", never "Ben's Amy's …"). Weekly streak instead of daily (rest days are normal), and no
   total-pounds stat (same reason the muscle map isn't raw pounds).
+- Notifications / bell (2026-12-08): a bell icon left of the Friends button (social.js `addButton()`, hidden until signed in)
+  with a red count. When someone acts on you, THEIR phone writes a note to `users/{you}/notes/{id}` via `note(to, id, type, extra)`
+  {from, name, username, type, at, wid?, wname?, emoji?, text?, cid?}; `unnote()` takes one back. Types: freq (friend request),
+  friend (accepted), ch / chacc / chdec / chdone / chmiss (challenges; sender gets the last four), react, cmt (on your workout),
+  reply (workout owner commented after you did). Fixed ids so redoing overwrites: `freq_<from>`, `friend_<from>`, `ch_<cid>`,
+  `ch_<cid>_acc|dec|done|missed`, `r_<wid>_<from>` (deleted on un-react), `c_<wid>_<commentId>`. Rules: only you read/clear
+  your notes; a sender writes as themselves, only to a friend (or "freq" with a pending request), fixed keys + lengths
+  (test in tests/rules). Your phone listens live (`watchNotes()`, Firestore onSnapshot, newest 60) while the app is open:
+  count on the bell, a toast for new ones, refreshes challenges/friends. Bell sheet = `st.panel === "notes"` in the
+  Friends sheet (`notesBody()`): tap goes there (`noteGo()`: Feed post scrolled to + outlined via `data-post` / `focusPost()`,
+  Feed → Challenges, a profile, or the Friends list), friend requests have inline Accept/Decline, Clear all. "Seen" =
+  newest note time per phone (localStorage `<prefix>ntseen:<uid>`). Notes older than 30 days are deleted on load.
+  No push to a closed phone yet (needs a sender running somewhere; see Open questions). The older dots (Friends button,
+  Feed tab) still work as before.
 - Sign-in is email + password only: on iPhone, links and Google pop-ups open in regular Safari, which has
   separate storage from the Home Screen app.
 - **Sign-up is open** (no invite codes; Shane's call 2026-12-03). The invite-code version is in git history
@@ -324,6 +338,10 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 
 ## Open questions / next up
 - Progress-photo ghost overlay (planned after auto line-up).
+- Real phone push notifications (app closed). Possible for Home Screen web apps (iOS 16.4+, Android Chrome) via Web Push /
+  Firebase Cloud Messaging, after each person taps "Allow". Needs something to send them when a note is written:
+  Cloud Functions need the Blaze plan (card on file; free allowance would likely cover this), or a free GitHub Actions
+  job that checks notes every few minutes (slower, cron can lag). Not decided; the notes collection is what either would read.
 
 ### The plan (Android app, later)
 - Android only. The goal is a standalone app installed on his phone, ideally as a downloadable APK.

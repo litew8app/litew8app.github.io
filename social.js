@@ -153,7 +153,24 @@
     // ----- challenges -----
     async sendChallenge(c) {
       const { fb, db } = await ready();
-      await fb.setDoc(fb.doc(fb.collection(db, "challenges")), { ...c, createdAt: fb.serverTimestamp() });
+      const ref = fb.doc(fb.collection(db, "challenges"));
+      await fb.setDoc(ref, { ...c, createdAt: fb.serverTimestamp() });
+      return ref.id;
+    },
+    // ----- notifications (the bell): users/{uid}/notes/{id} -----
+    async putNote(to, id, v) { const { fb, db } = await ready(); await fb.setDoc(fb.doc(db, "users", to, "notes", id), { ...v, at: fb.serverTimestamp() }); },
+    async delNote(to, id) { const { fb, db } = await ready(); await fb.deleteDoc(fb.doc(db, "users", to, "notes", id)); },
+    // Live list of my newest notes while the app is open. Returns a function that stops listening.
+    async watchNotes(uid, cb) {
+      const { fb, db } = await ready();
+      const q = fb.query(fb.collection(db, "users", uid, "notes"), fb.orderBy("at", "desc"), fb.limit(60));
+      return fb.onSnapshot(q, snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))), () => {});
+    },
+    async clearNotes(uid, ids) {
+      const { fb, db } = await ready();
+      for (let i = 0; i < ids.length; i += 400) {
+        const b = fb.writeBatch(db); ids.slice(i, i + 400).forEach(id => b.delete(fb.doc(db, "users", uid, "notes", id))); await b.commit();
+      }
     },
     async listChallenges(uid) {
       const { fb, db } = await ready();
@@ -279,7 +296,7 @@
         await api.watchAuth(async user => {
           st.authKnown = true;
           if (st.signingUp) { st.user = user; return; } // the sign-up form finishes setup itself
-          st.user = user; st.profile = null; st.friends = null; st.incoming = []; st.outgoing = []; badge();
+          st.user = user; st.profile = null; st.friends = null; st.incoming = []; st.outgoing = []; stopNotes(); badge();
           if (!user) { st.view = "signin"; st.tab = "signin"; paint(); return; }
           st.view = "loading"; paint();
           await loadProfile();
@@ -295,7 +312,7 @@
     try {
       st.profile = await api.getProfile(st.user.uid);
       st.view = st.profile ? "account" : "finish";
-      if (st.profile) { scheduleBackup(1500); scheduleShare(2500); scheduleSuggest(8000); pullReport(); loadFriends().then(() => { loadChallenges(); if (st.open || (typeof S !== "undefined" && S.tab === "feed")) loadFeed(); else setTimeout(() => checkComments().catch(() => {}), 4000); }); setTimeout(() => syncReportInput().catch(() => {}), 6000); }
+      if (st.profile) { watchNotes(); scheduleBackup(1500); scheduleShare(2500); scheduleSuggest(8000); pullReport(); loadFriends().then(() => { loadChallenges(); if (st.open || (typeof S !== "undefined" && S.tab === "feed")) loadFeed(); else setTimeout(() => checkComments().catch(() => {}), 4000); }); setTimeout(() => syncReportInput().catch(() => {}), 6000); }
     } catch (e) { st.view = "offline"; }
     paint();
   }
@@ -415,6 +432,8 @@
     b.classList.toggle("soc-dot", (st.incoming || []).length > 0);
     const ft = document.querySelector('.tabs [data-t="feed"]');
     if (ft) ft.classList.toggle("soc-dot", feedDot());
+    const nb = document.querySelector('[data-s="notes"]');
+    if (nb) { nb.hidden = !(st.user && st.profile); const n = ntCount(); if (n) nb.dataset.n = n > 9 ? "9+" : n; else delete nb.dataset.n; }
   }
   async function addFriend(raw) {
     const username = cleanUser(raw);
@@ -427,9 +446,9 @@
       if (!them) st.ferr = `No one has the username @${username}.`;
       else {
         const theirs = (st.incoming || []).find(r => r.from === them.uid);
-        if (theirs) { await api.acceptRequest(me(), theirs); say(`You and ${them.name} are now friends`); }
+        if (theirs) { await api.acceptRequest(me(), theirs); note(them.uid, "friend_" + st.user.uid, "friend"); say(`You and ${them.name} are now friends`); }
         else if ((st.outgoing || []).some(r => r.to === them.uid)) st.ferr = `Already waiting on @${username}.`;
-        else { await api.sendRequest(me(), them); say(`Request sent to @${username}`); st.addOk = true; }
+        else { await api.sendRequest(me(), them); note(them.uid, "freq_" + st.user.uid, "freq"); say(`Request sent to @${username}`); st.addOk = true; }
         await loadFriends();
       }
     } catch (e) { st.ferr = friendly(e); }
@@ -650,6 +669,9 @@
     if (c.type === "mine") return `Beat ${c.fromName}'s best on ${c.exName}: ${fmtSet(c.target, u)}`;
     return `Beat your best on ${c.exName}${c.target && c.target.e1 ? ` (${fmtSet(c.target, u)})` : ""}`;
   }
+  // The challenge as the SENDER reads it ("Beat their best…", "Beat your best…" for a beat-mine challenge).
+  const chText = c => { const t = chDesc(c); return c.type === "best" ? t.replace(/^Beat your best/, "Beat their best") : c.type === "mine" ? t.replace("Beat " + c.fromName + "'s best", "Beat your best") : t; };
+  const resStr = c => { const r = c.result || {}; return r.d ? `${r.d} ${r.du}` : r.n ? `${r.n} workouts` : r.r ? fmtSet(r, r.units) : ""; };
   const dayLabel = d => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); };
   async function loadChallenges() {
     if (!st.user || !st.profile) return;
@@ -684,8 +706,9 @@
               if (ok) result = { w: sw, r, date: w.date, units: myUnits() }; } }); }));
       }
       try {
-        if (result) { await api.updateChallenge(c.id, { status: "done", result }); c.status = "done"; c.result = result; say(`Challenge done: ${chDesc(c)}`); }
-        else if (today > c.deadline) { await api.updateChallenge(c.id, { status: "missed" }); c.status = "missed"; }
+        if (result) { await api.updateChallenge(c.id, { status: "done", result }); c.status = "done"; c.result = result; say(`Challenge done: ${chDesc(c)}`);
+          note(c.from, `ch_${c.id}_done`, "chdone", { cid: c.id, text: chText(c) + (resStr(c) ? " · " + resStr(c) : "") }); }
+        else if (today > c.deadline) { await api.updateChallenge(c.id, { status: "missed" }); c.status = "missed"; note(c.from, `ch_${c.id}_missed`, "chmiss", { cid: c.id, text: chText(c) }); }
       } catch (e) {}
     }
   }
@@ -758,7 +781,7 @@
       // comments you haven't seen yet get a highlight this time; opening the feed counts as seeing them
       st.cmtSeenPrev = lsGet(cmtSeenKey(), 0); lsSet(cmtSeenKey(), Date.now()); st.newCmts = 0; badge();
     } catch (e) { if (!st.feed) st.feed = []; }
-    st.feedBusy = false; paint();
+    st.feedBusy = false; paint(); focusPost();
   }
 
   /* ---------- AI weekly report ----------
@@ -960,7 +983,11 @@
     st.cbusy = true;
     const tmp = { id: "tmp" + Date.now(), by: st.user.uid, name: st.profile.name, username: st.profile.username, text, at: Date.now() };
     w.cmts = (w.cmts || []).concat([tmp]); st.cdraft[k] = ""; paint();
-    try { tmp.id = await api.addComment(ouid, wid, me(), text); }
+    try { tmp.id = await api.addComment(ouid, wid, me(), text);
+      const nv = { wid, wname: w.name, text: text.length > 150 ? text.slice(0, 149) + "…" : text }, nid = `c_${wid}_${tmp.id}`;
+      if (ouid !== st.user.uid) note(ouid, nid, "cmt", nv);
+      else [...new Set((w.cmts || []).map(c => c.by))].filter(u => u && u !== st.user.uid).slice(0, 10).forEach(u => note(u, nid, "reply", nv)); // you replied on your own workout
+    }
     catch (e) { w.cmts = w.cmts.filter(c => c !== tmp); st.cdraft[k] = text; say("Couldn't post. Check your signal."); }
     st.cbusy = false; paint();
   }
@@ -974,6 +1001,112 @@
     st.newCmts = lists.flat().filter(c => c.by !== uid && tms(c.at) > seen).length; badge();
   }
   const feedDot = () => (st.chIn || []).some(c => c.status === "sent") || (st.newCmts || 0) > 0;
+
+  /* ---------- notifications (the bell) ----------
+     When someone does something to you (friend request, challenge, reaction, comment…), their phone drops a small
+     note in users/{you}/notes. Your phone listens live while the app is open: the bell shows a count, a toast pops
+     up for new ones, and the bell sheet lists them (tap one to jump there). "Seen" is kept per phone in
+     localStorage. Notes older than 30 days are cleared. A web app can't push to a closed phone, so this is in-app only. */
+  const NOTE_DAYS = 30;
+  const ntSeenKey = () => LS + "ntseen:" + (st.user ? st.user.uid : "");
+  function note(to, id, type, extra) {
+    if (!api.putNote || !st.user || !st.profile || !to || to === st.user.uid) return;
+    const v = { from: st.user.uid, name: String(st.profile.name || "").slice(0, 40), username: st.profile.username, type };
+    const max = { text: 160, wname: 60, emoji: 8 };
+    Object.entries(extra || {}).forEach(([k, x]) => { if (x != null && x !== "") v[k] = String(x).slice(0, max[k] || 80); });
+    api.putNote(to, id, v).catch(() => {});
+  }
+  function unnote(to, id) { if (api.delNote && st.user && to && to !== st.user.uid) api.delNote(to, id).catch(() => {}); }
+  const noteAt = n => n.at ? tms(n.at) : 0;
+  const ntCount = () => { const seen = lsGet(ntSeenKey(), 0); return (st.notes || []).filter(n => noteAt(n) > seen).length; };
+  let ntStop = null, ntUid = null;
+  function stopNotes() { if (ntStop) { try { ntStop(); } catch (e) {} } ntStop = null; ntUid = null; st.notes = []; }
+  async function watchNotes() {
+    if (!api.watchNotes || !st.user || !st.profile || ntUid === st.user.uid) return;
+    stopNotes(); const uid = ntUid = st.user.uid; let first = true;
+    try {
+      const stop = await api.watchNotes(uid, list => {
+        if (ntUid !== uid) return;
+        const before = new Map((st.notes || []).map(n => [n.id, noteAt(n)]));
+        const old = Date.now() - NOTE_DAYS * 864e5;
+        st.notes = list.filter(n => noteAt(n) && noteAt(n) > old);
+        if (first) { first = false; const stale = list.filter(n => noteAt(n) && noteAt(n) <= old).map(n => n.id); if (stale.length && api.clearNotes) api.clearNotes(uid, stale).catch(() => {}); }
+        else {
+          const fresh = st.notes.filter(n => before.get(n.id) !== noteAt(n) && noteAt(n) > lsGet(ntSeenKey(), 0));
+          if (fresh.length) {
+            if (!(st.open && st.panel === "notes")) say(noteLine(fresh[0], true));
+            if (fresh.some(n => /^ch/.test(n.type))) loadChallenges().catch(() => {});
+            if (fresh.some(n => n.type === "freq" || n.type === "friend")) loadFriends().catch(() => {});
+          }
+        }
+        if (st.open && st.panel === "notes") markSeen();
+        badge(); paint();
+      });
+      if (ntUid === uid) ntStop = stop; else try { stop(); } catch (e) {}
+    } catch (e) { if (ntUid === uid) ntUid = null; }
+  }
+  function markSeen() { const top = Math.max(lsGet(ntSeenKey(), 0), ...(st.notes || []).map(noteAt)); lsSet(ntSeenKey(), top); }
+  const NT_ICON = { freq: "👋", friend: "🤝", ch: "🎯", chacc: "✅", chdec: "🙅", chdone: "🏆", chmiss: "⌛", cmt: "💬", reply: "💬" };
+  // One line of text for a note. plain=true for toasts (no HTML).
+  function noteLine(n, plain) {
+    const e = plain ? (x => String(x || "")) : h, who = plain ? (n.name || "@" + n.username) : `<b>${h(n.name || "@" + n.username)}</b>`;
+    const tx = n.text ? ": " + e(n.text) : "", wk = n.wname ? ` (${e(n.wname)})` : "";
+    const q = n.text ? (plain ? `: "${n.text}"` : `: <span class="soc-q">“${h(n.text)}”</span>`) : "";
+    switch (n.type) {
+      case "freq": return `${who} sent you a friend request`;
+      case "friend": return `${who} accepted your friend request`;
+      case "ch": return `${who} challenged you${tx}`;
+      case "chacc": return `${who} accepted your challenge${tx}`;
+      case "chdec": return `${who} declined your challenge${tx}`;
+      case "chdone": return `${who} beat your challenge${tx}`;
+      case "chmiss": return `${who} missed your challenge${tx}`;
+      case "react": return `${who} reacted ${e(n.emoji || "")} to your workout${wk}`;
+      case "cmt": return `${who} commented on your workout${wk}${q}`;
+      case "reply": return `${who} replied on their workout${wk}${q}`;
+      default: return `${who} did something`;
+    }
+  }
+  function notesBody() {
+    const list = st.notes || [], prev = st.ntPrev || 0;
+    if (!list.length) return `<div class="card muted" style="font-size:14px">Nothing yet. Friend requests, challenges, reactions and comments will show up here.</div>`;
+    const pending = new Set((st.incoming || []).map(r => r.from));
+    return `<div class="row soc-between"><span class="muted" style="font-size:12px">Last ${NOTE_DAYS} days</span>
+        <button class="txt" style="font-size:13px" data-s="ntclear">${st.ntClearAsk ? "Clear all?" : "Clear all"}</button></div>
+      <div class="soc-nts">${list.map(n => {
+        const req = n.type === "freq" && pending.has(n.from) ? (st.incoming || []).find(r => r.from === n.from) : null;
+        return `<div class="soc-nt${noteAt(n) > prev ? " new" : ""}">
+          <button class="soc-ntb" data-s="ntgo" data-id="${h(n.id)}"><span class="soc-nti" aria-hidden="true">${h(n.type === "react" ? n.emoji || "🔥" : NT_ICON[n.type] || "•")}</span>
+            <span class="soc-ntt">${noteLine(n)}<span class="soc-ntm">${h(ago(noteAt(n)))}</span></span></button>
+          ${req ? `<div class="row" style="gap:8px;padding:0 0 10px 46px"><button class="btn sm" data-s="accept" data-id="${h(req.id)}">Accept</button><button class="btn quiet sm" data-s="decline" data-id="${h(req.id)}">Decline</button></div>` : ""}
+        </div>`; }).join("")}</div>
+      <div class="muted" style="font-size:12px;text-align:center;padding:6px 0">These show while LITEW8 is open.</div>`;
+  }
+  function openNotes() {
+    st.open = true; st.panel = "notes"; st.prof = null; st.ntClearAsk = false;
+    st.ntPrev = lsGet(ntSeenKey(), 0); markSeen(); badge(); paint();
+    if (st.user && st.profile) { watchNotes(); loadFriends().catch(() => {}); }
+    else if (!st.watching || st.view === "offline") start();
+  }
+  // Switch to the Feed tab (and its Feed or Challenges switch).
+  function goFeed(ftab) {
+    st.open = false; st.panel = null; st.prof = null; st.ftab = ftab;
+    if (typeof S !== "undefined" && S.tab !== "feed") { S.tab = "feed"; try { localStorage.setItem(LS_PREFIX + "tab", "feed"); } catch (e) {} if (typeof render === "function") render(); }
+    paint(); window.scrollTo(0, 0);
+  }
+  function noteGo(n) {
+    if (!n) return;
+    if (n.type === "freq") { st.panel = null; paint(); loadFriends().catch(() => {}); return; }
+    if (n.type === "friend") { st.panel = null; openProfile(n.from); return; }
+    if (/^ch/.test(n.type)) { goFeed("ch"); loadChallenges().catch(() => {}); return; }
+    if (n.wid) { st.focusPost = (n.type === "reply" ? n.from : st.user.uid) + "/" + n.wid; goFeed("feed"); st.feedBusy = false; loadFeed(); }
+  }
+  // After the feed loads, scroll to the post a notification pointed at.
+  function focusPost() {
+    const k = st.focusPost; if (!k) return; st.focusPost = null;
+    const el = [...document.querySelectorAll(".soc-feed [data-post]")].find(x => x.dataset.post === k);
+    if (!el) { say(k.startsWith(st.user.uid + "/") ? "That workout isn't in your feed (sharing off, or older than 30 days)." : "That workout isn't in your feed anymore."); return; }
+    el.scrollIntoView({ block: "center" }); el.classList.add("soc-flash"); setTimeout(() => el.classList.remove("soc-flash"), 1800);
+  }
 
   function feedBlock() {
     const share = shareOn() ? "" : `<div class="notice" style="font-size:13px">Your workouts aren't being shared. <button class="txt" data-s="opensettings">Turn on sharing</button> so friends can see them.</div>`;
@@ -994,7 +1127,7 @@
       const who = (w.reacts || []).map(r => r.name).filter(Boolean);
       const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
       const prs = (w.items || []).filter(it => it.pr).length;
-      return `<div class="card stack soc-post" style="gap:10px">
+      return `<div class="card stack soc-post" style="gap:10px" data-post="${h(w.who.uid + "/" + w.id)}">
         <div class="row soc-between"><button class="soc-name" data-s="prof" data-u="${h(w.who.uid)}"><b>${h(w.who.self ? "You" : w.who.name)}</b> <span class="muted">@${h(w.who.username)}</span></button>
           <span class="muted num" style="font-size:12px">${h(relDay(w.date))}</span></div>
         <div class="muted" style="font-size:13px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
@@ -1205,9 +1338,10 @@
     // keep what's been typed if we redraw mid-form (passwords included, so a typo doesn't wipe them)
     const keep = {};
     root.querySelectorAll("input").forEach(i => { if (i.id) keep[i.id] = i.value; });
-    root.innerHTML = `<div class="sheet top2" role="dialog" aria-label="Friends">
-      <header class="sh-h"><button class="txt" data-s="${st.prof ? "profback" : "close"}">${st.prof && st.prof.from === "friends" ? "Back" : "Done"}</button><h2>${st.prof ? "Profile" : "Friends"}</h2><span style="width:48px"></span></header>
-      <div class="sh-b"><div class="inner">${st.prof && st.user && st.profile ? profileBody() : body()}</div></div></div>`;
+    const nt = st.panel === "notes" && !st.prof && st.user && st.profile;
+    root.innerHTML = `<div class="sheet top2" role="dialog" aria-label="${nt ? "Notifications" : "Friends"}">
+      <header class="sh-h"><button class="txt" data-s="${st.prof ? "profback" : "close"}">${st.prof && st.prof.from === "friends" ? "Back" : "Done"}</button><h2>${st.prof ? "Profile" : nt ? "Notifications" : "Friends"}</h2><span style="width:48px"></span></header>
+      <div class="sh-b"><div class="inner">${st.prof && st.user && st.profile ? profileBody() : nt ? notesBody() : body()}</div></div></div>`;
     Object.keys(keep).forEach(id => { const i = document.getElementById(id); if (i && !i.value) i.value = keep[id]; });
   }
 
@@ -1228,11 +1362,19 @@
   document.addEventListener("click", async ev => {
     const t = ev.target.closest("[data-s]"); if (!t) return;
     const a = t.dataset.s;
-    if (a === "open") { st.open = true; st.err = ""; st.note = ""; st.ferr = ""; if (!st.watching || st.view === "offline") start(); else { paint(); loadFriends().then(loadChallenges); } return; }
-    if (a === "opensettings") { st.open = false; st.prof = null; paint(); if (typeof openSettings === "function") openSettings(); return; }
-    if (a === "close") { st.open = false; st.prof = null; paint(); return; }
+    if (a === "notes") { openNotes(); return; }
+    if (a === "ntgo") { noteGo((st.notes || []).find(n => n.id === t.dataset.id)); return; }
+    if (a === "ntclear") {
+      if (!st.ntClearAsk) { st.ntClearAsk = true; paint(); return; }
+      st.ntClearAsk = false; const ids = (st.notes || []).map(n => n.id); st.notes = []; badge(); paint();
+      try { await api.clearNotes(st.user.uid, ids); } catch (e) { say("Couldn't clear. Check your signal."); }
+      return;
+    }
+    if (a === "open") { st.panel = null; st.open = true; st.err = ""; st.note = ""; st.ferr = ""; if (!st.watching || st.view === "offline") start(); else { paint(); loadFriends().then(loadChallenges); } return; }
+    if (a === "opensettings") { st.open = false; st.prof = null; st.panel = null; paint(); if (typeof openSettings === "function") openSettings(); return; }
+    if (a === "close") { st.open = false; st.prof = null; st.panel = null; paint(); return; }
     if (a === "prof") { if (st.user && st.profile && t.dataset.u) openProfile(t.dataset.u); return; }
-    if (a === "profback") { const back = st.prof && st.prof.from === "friends"; st.prof = null; if (!back) st.open = false; paint(); return; }
+    if (a === "profback") { const back = st.prof && st.prof.from === "friends"; st.prof = null; if (!back) { st.open = false; st.panel = null; } paint(); return; }
     if (a === "primp") {
       const p = st.prof, r = p && p.sum && (p.sum.routines || [])[+t.dataset.i]; if (!r) return;
       try { const by = r.from && r.from.name ? r.from : { name: p.name, username: p.username };
@@ -1276,7 +1418,7 @@
       loadFeed(); return;
     }
     if (a === "chnew") {
-      st.prof = null; st.open = false; st.ftab = "ch";
+      st.prof = null; st.open = false; st.panel = null; st.ftab = "ch";
       st.chForm = { to: t.dataset.u || ((st.friends || [])[0] || {}).uid, type: "best", days: 7 };
       if (typeof S !== "undefined" && S.tab !== "feed") { S.tab = "feed"; try { localStorage.setItem(LS_PREFIX + "tab", "feed"); } catch (e) {} if (typeof render === "function") render(); }
       paint(); window.scrollTo(0, 0); return;
@@ -1289,9 +1431,9 @@
         if (a === "chacc") {
           const b = c.type === "best" ? bestSet(c.ex) : null;
           await api.updateChallenge(id, { status: "active", startDate: dayStr(0), ...(b ? { target: { ...c.target, w: b.w, r: b.r, e1: b.w ? e1(b.w, b.r) : 0, units: myUnits() } } : {}) });
-          say("Challenge accepted");
-        } else if (a === "chdec") await api.updateChallenge(id, { status: "declined" });
-        else if (a === "chcancel") await api.updateChallenge(id, { status: "cancelled" });
+          say("Challenge accepted"); note(c.from, `ch_${id}_acc`, "chacc", { cid: id, text: chText(c) });
+        } else if (a === "chdec") { await api.updateChallenge(id, { status: "declined" }); note(c.from, `ch_${id}_dec`, "chdec", { cid: id, text: chText(c) }); }
+        else if (a === "chcancel") { await api.updateChallenge(id, { status: "cancelled" }); unnote(c.to, "ch_" + id); }
         else if (a === "chdel") await api.deleteChallenge(id);
         else if (a === "chpost") { await api.updateChallenge(id, { posted: t.dataset.v === "1" }); say(t.dataset.v === "1" ? "Posted to your friends' feed" : "Removed from the feed"); }
       } catch (e) { say("Couldn't update. Check your signal."); }
@@ -1309,7 +1451,7 @@
       st.cdelAsk = null;
       const w = (st.feed || []).find(x => x.id === t.dataset.w && x.who.uid === t.dataset.o); if (!w) return;
       const old = w.cmts; w.cmts = (w.cmts || []).filter(c => c.id !== cid); paint();
-      try { await api.delComment(t.dataset.o, t.dataset.w, cid); } catch (e) { w.cmts = old; paint(); say("Couldn't delete. Check your signal."); }
+      try { await api.delComment(t.dataset.o, t.dataset.w, cid); if (t.dataset.o !== st.user.uid) unnote(t.dataset.o, `c_${t.dataset.w}_${cid}`); } catch (e) { w.cmts = old; paint(); say("Couldn't delete. Check your signal."); }
       return;
     }
     if (a === "react") {
@@ -1318,14 +1460,17 @@
       w.reacts = (w.reacts || []).filter(r => r.uid !== st.user.uid);
       if (next) w.reacts.push({ uid: st.user.uid, emoji: next, name: st.profile.name });
       paint();
-      try { await api.react(w.who.uid, w.id, me(), next); } catch (e2) { say("Couldn't react. Check your signal."); }
+      try { await api.react(w.who.uid, w.id, me(), next);
+        const nid = `r_${w.id}_${st.user.uid}`;
+        if (next) note(w.who.uid, nid, "react", { wid: w.id, wname: w.name, emoji: next }); else unnote(w.who.uid, nid);
+      } catch (e2) { say("Couldn't react. Check your signal."); }
       return;
     }
     if (a === "accept" || a === "decline" || a === "cancelreq") {
       const id = t.dataset.id, req = (st.incoming || []).find(r => r.id === id);
       try {
-        if (a === "accept" && req) { await api.acceptRequest(me(), req); say(`You and ${req.fromName} are now friends`); }
-        else await api.deleteRequest(id);
+        if (a === "accept" && req) { await api.acceptRequest(me(), req); note(req.from, "friend_" + st.user.uid, "friend"); say(`You and ${req.fromName} are now friends`); }
+        else { await api.deleteRequest(id); const out = (st.outgoing || []).find(r => r.id === id); if (a === "cancelreq" && out) unnote(out.to, "freq_" + st.user.uid); }
       } catch (e) { say(friendly(e)); }
       loadFriends(); return;
     }
@@ -1372,8 +1517,10 @@
       if (type === "count") { const n = parseInt(val("chf-n")); if (!(n > 0)) { st.chForm = { ...fm, type, err: "How many workouts?" }; paint(); return; } target = { n }; }
       if (type === "mine") { const b = bestSet(exId); if (!b) { st.chForm = { ...fm, type, ex: exId, err: "You haven't logged that exercise yet, so there's no best to beat." }; paint(); return; } target = { w: b.w, r: b.r, e1: b.w ? e1(b.w, b.r) : 0, units: myUnits() }; }
       try {
-        await api.sendChallenge({ from: st.user.uid, to: to.uid, fromName: st.profile.name, fromUser: st.profile.username, toName: to.name, toUser: to.username,
-          type, ex: type === "count" ? "" : exId, exName: type === "count" || !exId ? "" : exNm, target, note: val("chf-note").trim().slice(0, 80), deadline, status: "sent", posted: false });
+        const chv = { from: st.user.uid, to: to.uid, fromName: st.profile.name, fromUser: st.profile.username, toName: to.name, toUser: to.username,
+          type, ex: type === "count" ? "" : exId, exName: type === "count" || !exId ? "" : exNm, target, note: val("chf-note").trim().slice(0, 80), deadline, status: "sent", posted: false };
+        const cid = (await api.sendChallenge(chv)) || String(Date.now());
+        note(to.uid, "ch_" + cid, "ch", { cid, text: chDesc(chv) + (chv.note ? ` — "${chv.note}"` : "") });
         st.chForm = null; say(`Challenge sent to ${to.name}`); loadChallenges();
       } catch (e) { st.chForm = { ...fm, type, err: friendly(e) }; paint(); }
       return;
@@ -1395,7 +1542,7 @@
         // The sign-in watcher will see the new account; finish setup here so the profile is made right away.
         const user = await api.signUp(val("soc-email").trim(), val("soc-pw"), name);
         st.user = user;
-        try { st.profile = await api.createProfile(user.uid, name, username); st.view = "account"; st.friends = []; scheduleBackup(1500); }
+        try { st.profile = await api.createProfile(user.uid, name, username); st.view = "account"; st.friends = []; scheduleBackup(1500); watchNotes(); }
         catch (e) { st.view = "finish"; st.err = friendly(e); }
       } catch (e) { st.err = friendly(e); }
       st.busy = false; st.signingUp = false; paint(); return;
@@ -1405,7 +1552,7 @@
       if (!name) { st.err = "Enter your name."; paint(); return; }
       if (!USER_OK.test(username)) { st.err = friendly({ code: "bad-username" }); paint(); return; }
       st.busy = true; paint();
-      try { st.profile = await api.createProfile(st.user.uid, name, username); st.view = "account"; st.friends = []; scheduleBackup(1500); }
+      try { st.profile = await api.createProfile(st.user.uid, name, username); st.view = "account"; st.friends = []; scheduleBackup(1500); watchNotes(); }
       catch (e) { st.err = friendly(e); }
       st.busy = false; paint(); return;
     }
@@ -1422,9 +1569,24 @@
     const btn = document.createElement("button");
     btn.className = "icon-btn"; btn.dataset.s = "open"; btn.title = "Friends"; btn.setAttribute("aria-label", "Friends and account");
     btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M15.5 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>';
-    backup.replaceWith(wrap); wrap.append(btn, backup);
+    const bell = document.createElement("button");
+    bell.className = "icon-btn"; bell.dataset.s = "notes"; bell.title = "Notifications"; bell.setAttribute("aria-label", "Notifications"); bell.hidden = true;
+    bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
+    backup.replaceWith(wrap); wrap.append(bell, btn, backup);
     const css = document.createElement("style");
-    css.textContent = `#social-sheet input{text-align:left;font-family:inherit;padding:11px 12px;font-size:16px}
+    css.textContent = `[data-s="notes"]{position:relative}
+      [data-s="notes"][hidden]{display:none}
+      [data-s="notes"][data-n]::after{content:attr(data-n);position:absolute;top:-4px;right:-5px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--warn);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+      #social-sheet .soc-nts{display:flex;flex-direction:column}
+      #social-sheet .soc-nt{border-bottom:1px solid var(--line)}
+      #social-sheet .soc-nt.new{background:var(--tint,rgba(124,92,255,.12));border-radius:12px}
+      #social-sheet .soc-ntb{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;padding:12px 8px;color:var(--fg);font:inherit;font-size:15px;line-height:1.4;cursor:pointer}
+      #social-sheet .soc-nti{flex:0 0 34px;height:34px;border-radius:50%;background:var(--raise);display:flex;align-items:center;justify-content:center;font-size:17px}
+      #social-sheet .soc-ntt{flex:1;min-width:0;overflow-wrap:anywhere}
+      #social-sheet .soc-ntm{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+      #social-sheet .soc-q{color:var(--muted)}
+      .soc-feed .soc-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .3s}
+      #social-sheet input{text-align:left;font-family:inherit;padding:11px 12px;font-size:16px}
       #social-sheet .soc-err{color:var(--warn);font-size:14px;font-weight:600}
       #social-sheet .soc-code{font-size:28px;font-weight:700;letter-spacing:.12em}
       #social-sheet .soc-user{font-size:24px;font-weight:700;color:var(--accent)}

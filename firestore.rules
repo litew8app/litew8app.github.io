@@ -20,6 +20,18 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(me())); }
     function friends(a, b) { return exists(/databases/$(database)/documents/users/$(a)/friends/$(b)); }
     function onlyKeys(keys) { return request.resource.data.keys().hasOnly(keys); }
+    function optStr(k, n) { return !(k in request.resource.data) || (request.resource.data[k] is string && request.resource.data[k].size() <= n); }
+    // A notification from me to `to` (see /users/{uid}/notes below).
+    function noteOk(to) {
+      let d = request.resource.data;
+      return hasProfile() && to != me() && d.from == me()
+        && onlyKeys(['from', 'name', 'username', 'type', 'at', 'wid', 'wname', 'emoji', 'text', 'cid'])
+        && d.type in ['freq', 'friend', 'ch', 'chacc', 'chdec', 'chdone', 'chmiss', 'react', 'cmt', 'reply']
+        && d.name is string && d.name.size() <= 40 && d.username is string && d.username.size() <= 21
+        && optStr('wid', 80) && optStr('wname', 60) && optStr('emoji', 8) && optStr('text', 160) && optStr('cid', 80)
+        && (friends(to, me())
+          || (d.type == 'freq' && exists(/databases/$(database)/documents/requests/$(me() + '_' + to))));
+    }
 
     // Usernames -> the account they belong to. One doc per username, so each name can only be taken once.
     // Look-up by exact username only (no browsing the list).
@@ -103,6 +115,17 @@ service cloud.firestore {
       match /report/{d} {
         allow read: if signedIn() && uid == me();
         allow write: if signedIn() && uid == me() && d == 'input';
+      }
+
+      // Notifications inbox (the bell). Someone who does something to you (friend request, challenge, reaction,
+      // comment...) drops a small note here. Only you read your notes; a sender writes as themselves, only to a friend
+      // (or with a pending friend request for "freq"), and can redo or take back their own note (e.g. un-react).
+      // You can delete any of yours (Clear). Nothing here is needed for the app to work; it's just a pointer.
+      match /notes/{nid} {
+        allow read: if signedIn() && uid == me();
+        allow delete: if signedIn() && (uid == me() || resource.data.from == me());
+        allow create: if noteOk(uid);
+        allow update: if noteOk(uid) && resource.data.from == me();
       }
 
       // Private cloud backup. Only you, ever.

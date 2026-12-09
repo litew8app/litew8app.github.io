@@ -257,3 +257,30 @@ test("challenges: sender can cancel only before it's accepted", async () => {
   await assertSucceeds(updateDoc(doc(as("alice"), "challenges/c1"), { status: "cancelled" }));
   await assertFails(updateDoc(doc(as("alice"), "challenges/c2"), { status: "cancelled" }));
 });
+
+test("notes (bell): only to a friend or with a pending request; only you read yours; sender can redo or take back", async () => {
+  await seed(async db => {
+    for (const u of ["alice", "bob", "carl", "eve"]) await profile(db, u);
+    await makeFriends(db, "alice", "bob");
+    await setDoc(doc(db, "requests/carl_alice"), { from: "carl", to: "alice", fromName: "carl", fromUser: "carl", toUser: "alice", createdAt: 1 });
+  });
+  const n = (from, over = {}) => ({ from, name: from, username: from, type: "react", at: 1, wid: "w1", wname: "Push", emoji: "🔥", ...over });
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/notes/r_w1_bob"), n("bob")));
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/notes/r_w1_bob"), n("bob", { emoji: "💪" })));          // change reaction
+  await assertFails(setDoc(doc(as("eve"), "users/alice/notes/x"), n("eve")));                                    // stranger
+  await assertFails(setDoc(doc(as("bob"), "users/alice/notes/y"), n("carl")));                                   // posing as someone else
+  await assertFails(setDoc(doc(as("bob"), "users/alice/notes/z"), n("bob", { type: "spam" })));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/notes/z"), n("bob", { extra: 1 })));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/notes/z"), n("bob", { text: "x".repeat(161) })));
+  await assertFails(setDoc(doc(as("bob"), "users/bob/notes/z"), n("bob")));                                      // to yourself
+  await assertSucceeds(setDoc(doc(as("carl"), "users/alice/notes/freq_carl"), { from: "carl", name: "carl", username: "carl", type: "freq", at: 1 })); // request pending
+  await assertFails(setDoc(doc(as("carl"), "users/alice/notes/c2"), { from: "carl", name: "carl", username: "carl", type: "cmt", at: 1 })); // not friends yet
+  await assertFails(setDoc(doc(as("eve"), "users/alice/notes/freq_eve"), { from: "eve", name: "eve", username: "eve", type: "freq", at: 1 })); // no request
+  await assertFails(setDoc(doc(as("carl"), "users/alice/notes/r_w1_bob"), { from: "carl", name: "carl", username: "carl", type: "freq", at: 1 })); // overwrite bob's
+  await assertSucceeds(getDocs(collection(as("alice"), "users/alice/notes")));
+  await assertFails(getDocs(collection(as("bob"), "users/alice/notes")));
+  await assertFails(getDoc(doc(as("bob"), "users/alice/notes/r_w1_bob")));
+  await assertSucceeds(deleteDoc(doc(as("bob"), "users/alice/notes/r_w1_bob")));                                // un-react
+  await assertFails(deleteDoc(doc(as("eve"), "users/alice/notes/freq_carl")));
+  await assertSucceeds(deleteDoc(doc(as("alice"), "users/alice/notes/freq_carl")));                             // clear
+});
