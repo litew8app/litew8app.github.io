@@ -6,7 +6,7 @@
 // own "setrep-beta-" names and each copy only ever cleans up its own caches.
 const BETA = /\/beta\//.test(self.location.pathname);
 const P = BETA ? "setrep-beta-" : "setrep-";
-const CACHE = P + "v11";
+const CACHE = P + "v12";
 // Photo line-up files (vendor/, ~16 MB) live in their own cache that app updates don't wipe.
 // They're only downloaded the first time you compare photos. Bump this name only if vendor/ files change.
 const VENDOR_CACHE = P + "vendor-v1";
@@ -17,6 +17,7 @@ const FILES = [
   "./",
   "index.html",
   "social.js",
+  "emoji-data.js",
   "manifest.webmanifest",
   "icons/icon-192-v3.png",
   "icons/icon-512-v3.png",

@@ -140,15 +140,27 @@
       const { fb, db } = await ready();
       return (await fb.getDocs(fb.collection(db, "users", ouid, "workouts", wid, "comments"))).docs.map(d => ({ id: d.id, ...d.data() }));
     },
-    async addComment(ouid, wid, me, text) {
+    // A GIF/sticker (data: URL) goes in its own doc media/{same id}, written first, so the comments list stays small
+    // and the picture is only downloaded when it's shown.
+    async addComment(ouid, wid, me, text, media) {
       const { fb, db } = await ready();
       const ref = fb.doc(fb.collection(db, "users", ouid, "workouts", wid, "comments"));
-      await fb.setDoc(ref, { by: me.uid, name: me.name, username: me.username, text, at: fb.serverTimestamp() });
+      const mref = media ? fb.doc(db, "users", ouid, "workouts", wid, "media", ref.id) : null;
+      if (mref) { const m = /^data:(image\/(?:gif|webp|png));base64,(.+)$/.exec(media); if (!m) throw new Error("bad media"); await fb.setDoc(mref, { by: me.uid, type: m[1], b64: m[2] }); }
+      try { await fb.setDoc(ref, { by: me.uid, name: me.name, username: me.username, text, ...(media ? { media: true } : {}), at: fb.serverTimestamp() }); }
+      catch (e) { if (mref) fb.deleteDoc(mref).catch(() => {}); throw e; }
       return ref.id;
     },
-    async delComment(ouid, wid, cid) {
+    async media(ouid, wid, cid) {
+      const { fb, db } = await ready();
+      const snap = await fb.getDoc(fb.doc(db, "users", ouid, "workouts", wid, "media", cid));
+      const d = snap.exists() ? snap.data() : null;
+      return d && d.type && d.b64 ? `data:${d.type};base64,${d.b64}` : null;
+    },
+    async delComment(ouid, wid, cid, hasMedia) {
       const { fb, db } = await ready();
       await fb.deleteDoc(fb.doc(db, "users", ouid, "workouts", wid, "comments", cid));
+      if (hasMedia) await fb.deleteDoc(fb.doc(db, "users", ouid, "workouts", wid, "media", cid)).catch(() => {});
     },
     // ----- challenges -----
     async sendChallenge(c) {
@@ -888,7 +900,63 @@
     }
     return "";
   }
+  // Reactions: any emoji. These three always show as one-tap buttons; any other emoji someone used shows next to
+  // them, and "+" opens the full picker (emoji-data.js, loaded the first time it's opened).
   const EMOJI = ["🔥", "💪", "👏"];
+  const EMOJI_MAX = 32; // rules allow up to 32 characters (the longest emoji, e.g. some flags, is 14)
+  const emRecentKey = () => LS + "emrecent";
+  function loadEmojiData() {
+    if (window.EMOJI_DATA) return Promise.resolve(window.EMOJI_DATA);
+    if (loadEmojiData.p) return loadEmojiData.p;
+    return loadEmojiData.p = new Promise((ok, no) => {
+      const sc = document.createElement("script"); sc.src = "emoji-data.js";
+      sc.onload = () => ok(window.EMOJI_DATA || []); sc.onerror = () => { loadEmojiData.p = null; no(new Error("emoji list")); };
+      document.head.appendChild(sc);
+    });
+  }
+  // Full-screen emoji picker. Its own element (#soc-pick) so feed redraws don't touch it.
+  function openEmojiPicker(onPick, current) {
+    let root = document.getElementById("soc-pick");
+    if (!root) { root = document.createElement("div"); root.id = "soc-pick"; document.body.appendChild(root); }
+    const close = () => { root.innerHTML = ""; document.removeEventListener("keydown", esc); };
+    const esc = ev => { if (ev.key === "Escape") close(); };
+    document.addEventListener("keydown", esc);
+    const recent = lsGet(emRecentKey(), []).filter(x => typeof x === "string").slice(0, 16);
+    const btn = e => `<button class="em${e === current ? " on" : ""}" data-em="${h(e)}" aria-label="${h(e)}">${h(e)}</button>`;
+    root.innerHTML = `<div class="sheet top2 em-sheet" role="dialog" aria-label="Pick a reaction">
+      <header class="sh-h"><button class="txt" data-emx>Cancel</button><h2>React</h2><span style="width:48px"></span></header>
+      <div class="em-top"><input class="em-q" type="search" placeholder="Search emoji" autocomplete="off" aria-label="Search emoji">
+        <div class="em-tabs"></div></div>
+      <div class="sh-b em-body"><div class="inner"><div class="muted">Loading…</div></div></div></div>`;
+    const body = root.querySelector(".em-body .inner"), q = root.querySelector(".em-q"), tabs = root.querySelector(".em-tabs");
+    let groups = [];
+    const pickRow = () => `<div class="em-h">Quick</div><div class="em-grid">${[...new Set([...EMOJI, ...recent])].map(btn).join("")}</div>`;
+    const draw = () => {
+      const term = q.value.trim().toLowerCase();
+      if (term) {
+        const words = term.split(/\s+/), hits = [];
+        groups.forEach(g => g.list.forEach(([e, k]) => { if (words.every(w => (" " + k).includes(" " + w))) hits.push(e); }));
+        body.innerHTML = hits.length ? `<div class="em-grid">${hits.slice(0, 300).map(btn).join("")}</div>` : `<div class="muted">No emoji found for “${h(term)}”.</div>`;
+        return;
+      }
+      body.innerHTML = pickRow() + groups.map((g, i) => `<div class="em-h" id="em-g${i}">${h(g.name)}</div><div class="em-grid">${g.list.map(x => btn(x[0])).join("")}</div>`).join("");
+    };
+    root.onclick = ev => {
+      if (ev.target.closest("[data-emx]")) { close(); return; }
+      const tb = ev.target.closest("[data-emg]");
+      if (tb) { q.value = ""; draw(); const el = document.getElementById("em-g" + tb.dataset.emg); if (el) el.scrollIntoView({ block: "start" }); return; }
+      const b = ev.target.closest("[data-em]"); if (!b) return;
+      const e = b.dataset.em; lsSet(emRecentKey(), [e, ...recent.filter(x => x !== e)].slice(0, 16));
+      close(); onPick(e);
+    };
+    q.oninput = draw;
+    body.innerHTML = pickRow() + `<div class="muted" style="margin-top:12px">Loading all emoji…</div>`;
+    loadEmojiData().then(data => {
+      groups = data.map(([name, icon, lines]) => ({ name, icon, list: lines.split("\n").map(l => l.split("\t")) }));
+      tabs.innerHTML = groups.map((g, i) => `<button class="em-tab" data-emg="${i}" aria-label="${h(g.name)}">${h(g.icon)}</button>`).join("");
+      if (root.firstChild) draw();
+    }).catch(() => { body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:12px">Couldn't load the full list (no signal?). The quick ones above still work.</div>`); });
+  }
   function relDay(d) {
     if (d === dayStr(0)) return "Today";
     if (d === dayStr(1)) return "Yesterday";
@@ -966,6 +1034,21 @@
     if (m < 1) return "now"; if (m < 60) return m + "m"; const hr = Math.round(m / 60); if (hr < 24) return hr + "h";
     const d = Math.round(hr / 24); return d < 7 ? d + "d" : new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
+  // GIFs/stickers in comments come from the phone's keyboard (iPhone: copy + paste; Android Chrome: straight from
+  // Gboard once Chrome's "IME media insertion" is on) or a paste. Kept as a data: URL in media/{commentId}.
+  // GIF / WebP / PNG only (no JPEG, so it doesn't turn into photo sharing), max MEDIA_MAX bytes.
+  const MEDIA_MAX = 700 * 1024, MEDIA_TYPES = ["image/gif", "image/webp", "image/png"];
+  st.cimg = st.cimg || {}; st.media = st.media || {};
+  function mediaFor(w, c) {
+    const key = w.who.uid + "/" + w.id + "/" + c.id;
+    if (c.localMedia) return c.localMedia;
+    const m = st.media[key];
+    if (m === undefined && !String(c.id).startsWith("tmp")) {
+      st.media[key] = null;
+      api.media(w.who.uid, w.id, c.id).then(d => { st.media[key] = /^data:image\/(gif|webp|png);base64,/.test(d || "") ? d : false; paint(); }).catch(() => { delete st.media[key]; });
+    }
+    return m;
+  }
   function commentsBlock(w) {
     const list = w.cmts || [], k = cKey(w), uid = st.user.uid;
     const friendIds = new Set((st.friends || []).map(f => f.uid));
@@ -975,28 +1058,44 @@
       const nm = self ? "You" : c.name || "@" + c.username;
       const name = self || friendIds.has(c.by) ? `<button class="soc-name" data-s="prof" data-u="${h(c.by)}"><b>${h(nm)}</b></button>` : `<b>${h(nm)}</b>`;
       const can = self || w.who.self;
-      return `<div class="soc-cmt${fresh ? " new" : ""}"><div class="soc-ctext">${name} ${h(c.text)}</div>
+      let pic = "";
+      if (c.media) { const m = mediaFor(w, c); pic = m ? `<img class="soc-cimg" src="${h(m)}" alt="GIF" loading="lazy">` : m === false ? "" : `<div class="soc-cimg ph">GIF…</div>`; }
+      return `<div class="soc-cmt${fresh ? " new" : ""}"><div class="soc-ctext">${name} ${h(c.text)}${pic}</div>
         <div class="soc-cmeta"><span>${h(ago(t))}</span>${can ? `<button class="txt" data-s="cdel" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-c="${h(c.id)}">${st.cdelAsk === c.id ? "Delete?" : "Delete"}</button>` : ""}</div></div>`;
     };
+    const att = st.cimg[k];
     return `<div class="soc-cmts">
       ${list.length > shown.length ? `<button class="txt" style="font-size:13px" data-s="call" data-k="${h(k)}">Show all ${list.length} comments</button>` : ""}
       ${shown.map(row).join("")}
-      <div class="soc-cform"><input class="soc-cin" data-k="${h(k)}" maxlength="${CMT_MAX}" enterkeyhint="send" autocomplete="off" placeholder="${w.who.self ? "Reply…" : "Add a comment…"}" value="${h(st.cdraft[k] || "")}" aria-label="Comment">
+      ${att ? `<div class="soc-catt"><img src="${h(att)}" alt="GIF to post"><button class="txt" data-s="cimgx" data-k="${h(k)}" aria-label="Remove GIF">✕</button></div>` : ""}
+      <div class="soc-cform"><div class="soc-cin" contenteditable="true" role="textbox" data-k="${h(k)}" enterkeyhint="send" autocapitalize="sentences" data-ph="${w.who.self ? "Reply… (or paste a GIF)" : "Add a comment or GIF…"}" aria-label="Comment">${h(st.cdraft[k] || "")}</div>
         <button class="txt" data-s="cpost" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Post</button></div>
     </div>`;
   }
+  // A picture arrived in a comment box (keyboard insert, paste or drop): check it and attach it.
+  function takeImage(box, file) {
+    const k = box.dataset.k;
+    if (!MEDIA_TYPES.includes(file.type)) { say(file.type === "image/jpeg" ? "Photos can't go in comments. GIFs and stickers can." : "That kind of picture isn't supported. Try a GIF."); return; }
+    if (file.size > MEDIA_MAX) { say(`That GIF is too big (${Math.round(file.size / 1024)} KB, max ${MEDIA_MAX / 1024} KB). Try a smaller one.`); return; }
+    const r = new FileReader();
+    r.onload = () => { st.cimg[k] = String(r.result); paint(); };
+    r.readAsDataURL(file);
+  }
   async function postComment(ouid, wid) {
     const w = (st.feed || []).find(x => x.id === wid && x.who.uid === ouid); if (!w) return;
-    const k = cKey(w), text = String(st.cdraft[k] || "").trim().slice(0, CMT_MAX); if (!text || st.cbusy) return;
+    const k = cKey(w), text = String(st.cdraft[k] || "").trim().slice(0, CMT_MAX), media = st.cimg[k] || null;
+    if ((!text && !media) || st.cbusy) return;
     st.cbusy = true;
-    const tmp = { id: "tmp" + Date.now(), by: st.user.uid, name: st.profile.name, username: st.profile.username, text, at: Date.now() };
-    w.cmts = (w.cmts || []).concat([tmp]); st.cdraft[k] = ""; paint();
-    try { tmp.id = await api.addComment(ouid, wid, me(), text);
-      const nv = { wid, wname: w.name, text: text.length > 150 ? text.slice(0, 149) + "…" : text }, nid = `c_${wid}_${tmp.id}`;
+    const tmp = { id: "tmp" + Date.now(), by: st.user.uid, name: st.profile.name, username: st.profile.username, text, at: Date.now(), media: !!media, localMedia: media };
+    w.cmts = (w.cmts || []).concat([tmp]); st.cdraft[k] = ""; delete st.cimg[k]; paint();
+    try { tmp.id = await api.addComment(ouid, wid, me(), text, media);
+      if (media) st.media[ouid + "/" + wid + "/" + tmp.id] = media;
+      const q = media ? (text ? text.slice(0, 140) + " 🎞️" : "🎞️ GIF") : text;
+      const nv = { wid, wname: w.name, text: q.length > 150 ? q.slice(0, 149) + "…" : q }, nid = `c_${wid}_${tmp.id}`;
       if (ouid !== st.user.uid) note(ouid, nid, "cmt", nv);
       else [...new Set((w.cmts || []).map(c => c.by))].filter(u => u && u !== st.user.uid).slice(0, 10).forEach(u => note(u, nid, "reply", nv)); // you replied on your own workout
     }
-    catch (e) { w.cmts = w.cmts.filter(c => c !== tmp); st.cdraft[k] = text; say("Couldn't post. Check your signal."); }
+    catch (e) { w.cmts = w.cmts.filter(c => c !== tmp); st.cdraft[k] = text; if (media) st.cimg[k] = media; say("Couldn't post. Check your signal."); }
     st.cbusy = false; paint();
   }
   // Dot on the Feed tab for new comments on your own shared workouts from the last week (checked on app start).
@@ -1020,7 +1119,7 @@
   function note(to, id, type, extra) {
     if (!api.putNote || !st.user || !st.profile || !to || to === st.user.uid) return;
     const v = { from: st.user.uid, name: String(st.profile.name || "").slice(0, 40), username: st.profile.username, type };
-    const max = { text: 160, wname: 60, emoji: 8 };
+    const max = { text: 160, wname: 60, emoji: 32 };
     Object.entries(extra || {}).forEach(([k, x]) => { if (x != null && x !== "") v[k] = String(x).slice(0, max[k] || 80); });
     api.putNote(to, id, v).catch(() => {});
   }
@@ -1196,6 +1295,21 @@
     el.scrollIntoView({ block: "center" }); el.classList.add("soc-flash"); setTimeout(() => el.classList.remove("soc-flash"), 1800);
   }
 
+  // One reaction per person per workout: picking another emoji replaces yours, picking yours again (quick row) removes it.
+  async function setReact(w, next) {
+    if (next != null && (typeof next !== "string" || !next || next.length > EMOJI_MAX)) return;
+    const prev = (w.reacts || []).find(r => r.uid === st.user.uid);
+    w.reacts = (w.reacts || []).filter(r => r.uid !== st.user.uid);
+    if (next) w.reacts.push({ uid: st.user.uid, emoji: next, name: st.profile.name });
+    paint();
+    try { await api.react(w.who.uid, w.id, me(), next);
+      const nid = `r_${w.id}_${st.user.uid}`;
+      if (next) note(w.who.uid, nid, "react", { wid: w.id, wname: w.name, emoji: next }); else unnote(w.who.uid, nid);
+    } catch (e2) {
+      w.reacts = (w.reacts || []).filter(r => r.uid !== st.user.uid); if (prev) w.reacts.push(prev);
+      paint(); say("Couldn't react. Check your signal.");
+    }
+  }
   function feedBlock() {
     const share = shareOn() ? "" : `<div class="notice" style="font-size:13px">Your workouts aren't being shared. <button class="txt" data-s="opensettings">Turn on sharing</button> so friends can see them.</div>`;
     if (!(st.friends || []).length && !shareOn()) return `${share}<div class="card stack" style="gap:10px"><div class="muted" style="font-size:14px">Add friends and their workouts show up here.</div><button class="btn quiet" data-s="open">Add friends</button></div>`;
@@ -1211,7 +1325,9 @@
           <div class="soc-you" style="font-size:13px">${h(r.d ? r.d + " " + r.du : r.n ? r.n + " workouts" : fmtSet(r, r.units))}</div></div>`;
       }
       const mine = (w.reacts || []).find(r => r.uid === st.user.uid);
-      const counts = EMOJI.map(e => [e, (w.reacts || []).filter(r => r.emoji === e).length]);
+      const tally = {}; (w.reacts || []).forEach(r => { if (r.emoji) tally[r.emoji] = (tally[r.emoji] || 0) + 1; });
+      const extra = Object.keys(tally).filter(e => !EMOJI.includes(e)).sort((a, b) => tally[b] - tally[a]);
+      const counts = [...EMOJI, ...extra].map(e => [e, tally[e] || 0]);
       const who = (w.reacts || []).map(r => r.name).filter(Boolean);
       const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
       const prs = (w.items || []).filter(it => it.pr).length;
@@ -1221,7 +1337,7 @@
         <div class="muted" style="font-size:13px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
         <div class="stack" style="gap:0">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
           <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>
-        <div class="row" style="gap:6px">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${e}" ${w.who.self ? "disabled" : ""}>${e}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}
+        <div class="row" style="gap:6px">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${h(e)}" ${w.who.self ? "disabled" : ""}>${h(e)}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}${w.who.self ? "" : `<button class="soc-react more" data-s="reactpick" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" aria-label="More reactions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="13" r="8"/><path d="M8 15.5c1.6 1.6 4.4 1.6 6 0M8.5 11h.01M13.5 11h.01M19 2v6M16 5h6"/></svg></button>`}
           ${who.length ? `<span class="muted" style="font-size:12px">${h(who.slice(0, 3).join(", "))}${who.length > 3 ? " +" + (who.length - 3) : ""}</span>` : ""}
           ${w.who.self ? "" : `<button class="txt" style="font-size:13px;margin-left:auto" data-s="copyr" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Copy as routine</button>`}</div>
         ${commentsBlock(w)}
@@ -1414,7 +1530,7 @@
       document.querySelectorAll("#soc-chf input, #soc-chf select").forEach(i => { if (i.id && i.id !== "chf-type") keepF[i.id] = i.value; });
       const ae = document.activeElement, fk = ae && ae.classList && ae.classList.contains("soc-cin") ? ae.dataset.k : null;
       renderView(); window.scrollTo(0, y);
-      if (fk) { const ni = [...document.querySelectorAll(".soc-cin")].find(x => x.dataset.k === fk); if (ni) { ni.focus({ preventScroll: true }); const L = ni.value.length; try { ni.setSelectionRange(L, L); } catch (e) {} } }
+      if (fk) { const ni = [...document.querySelectorAll(".soc-cin")].find(x => x.dataset.k === fk); if (ni) { ni.focus({ preventScroll: true }); caretEnd(ni); } }
       Object.entries(keepF).forEach(([id, v]) => { const i = document.getElementById(id); if (i && v !== "" && [...(i.options || [{ value: v }])].some(o => o.value === v)) i.value = v; });
     }
     if (typeof S !== "undefined" && S && S.edit && S.edit.kind === "backup" && typeof renderSheet === "function") {
@@ -1439,7 +1555,40 @@
 
   /* ---------- actions ---------- */
   // comment boxes: keep what's typed (the feed redraws), Enter posts
-  document.addEventListener("input", ev => { const i = ev.target.closest && ev.target.closest(".soc-cin"); if (i) st.cdraft[i.dataset.k] = i.value; });
+  // The box is a contenteditable (not an <input>) because that's the only kind of field Chrome on Android lets a
+  // keyboard drop a GIF into. Everything typed or pasted is kept as plain text.
+  function caretEnd(el) { try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) {} }
+  const boxText = el => String(el.innerText || el.textContent || "").replace(/\u00a0/g, " ").replace(/\n+$/, "");
+  function imgFrom(dt) {
+    if (!dt) return null;
+    const files = [...(dt.files || [])];
+    [...(dt.items || [])].forEach(it => { if (it.kind === "file" && !files.length) { const f = it.getAsFile(); if (f) files.push(f); } });
+    return files.find(f => /^image\//.test(f.type)) || null;
+  }
+  document.addEventListener("input", ev => {
+    const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
+    if (i.querySelector("img,div,br:not(:last-child)")) { const t = boxText(i); i.textContent = t; caretEnd(i); } // anything rich that slipped in → plain text
+    let t = boxText(i); if (t.length > CMT_MAX) { t = t.slice(0, CMT_MAX); i.textContent = t; caretEnd(i); }
+    st.cdraft[i.dataset.k] = t;
+  });
+  document.addEventListener("paste", ev => {
+    const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
+    ev.preventDefault();
+    const f = imgFrom(ev.clipboardData);
+    if (f) { takeImage(i, f); return; }
+    const t = (ev.clipboardData && ev.clipboardData.getData("text/plain")) || "";
+    if (t) document.execCommand("insertText", false, t.replace(/\s*\n\s*/g, " "));
+  });
+  document.addEventListener("drop", ev => {
+    const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
+    ev.preventDefault(); const f = imgFrom(ev.dataTransfer); if (f) takeImage(i, f);
+  });
+  // Some keyboards deliver the GIF as an input event instead of a paste.
+  document.addEventListener("beforeinput", ev => {
+    const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
+    if (ev.inputType === "insertParagraph" || ev.inputType === "insertLineBreak") { ev.preventDefault(); const b = i.parentNode.querySelector('[data-s="cpost"]'); if (b) postComment(b.dataset.o, b.dataset.w); return; }
+    if (/^insertFrom/.test(ev.inputType)) { const f = imgFrom(ev.dataTransfer); if (f) { ev.preventDefault(); takeImage(i, f); } }
+  });
   document.addEventListener("keydown", ev => {
     const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i || ev.key !== "Enter" || ev.isComposing) return;
     ev.preventDefault(); const b = i.parentNode.querySelector('[data-s="cpost"]'); if (b) postComment(b.dataset.o, b.dataset.w);
@@ -1553,25 +1702,21 @@
       return;
     }
     if (a === "cpost") { postComment(t.dataset.o, t.dataset.w); return; }
+    if (a === "cimgx") { delete st.cimg[t.dataset.k]; paint(); return; }
     if (a === "call") { st.cexp[t.dataset.k] = true; paint(); return; }
     if (a === "cdel") {
       const cid = t.dataset.c; if (st.cdelAsk !== cid) { st.cdelAsk = cid; paint(); return; }
       st.cdelAsk = null;
       const w = (st.feed || []).find(x => x.id === t.dataset.w && x.who.uid === t.dataset.o); if (!w) return;
-      const old = w.cmts; w.cmts = (w.cmts || []).filter(c => c.id !== cid); paint();
-      try { await api.delComment(t.dataset.o, t.dataset.w, cid); if (t.dataset.o !== st.user.uid) unnote(t.dataset.o, `c_${t.dataset.w}_${cid}`); } catch (e) { w.cmts = old; paint(); say("Couldn't delete. Check your signal."); }
+      const old = w.cmts, gone = (w.cmts || []).find(c => c.id === cid); w.cmts = (w.cmts || []).filter(c => c.id !== cid); paint();
+      try { await api.delComment(t.dataset.o, t.dataset.w, cid, !!(gone && gone.media)); if (t.dataset.o !== st.user.uid) unnote(t.dataset.o, `c_${t.dataset.w}_${cid}`); } catch (e) { w.cmts = old; paint(); say("Couldn't delete. Check your signal."); }
       return;
     }
-    if (a === "react") {
-      const w = (st.feed || []).find(x => x.id === t.dataset.w && x.who.uid === t.dataset.o); if (!w) return;
-      const mine = (w.reacts || []).find(r => r.uid === st.user.uid), e = t.dataset.e, next = mine && mine.emoji === e ? null : e;
-      w.reacts = (w.reacts || []).filter(r => r.uid !== st.user.uid);
-      if (next) w.reacts.push({ uid: st.user.uid, emoji: next, name: st.profile.name });
-      paint();
-      try { await api.react(w.who.uid, w.id, me(), next);
-        const nid = `r_${w.id}_${st.user.uid}`;
-        if (next) note(w.who.uid, nid, "react", { wid: w.id, wname: w.name, emoji: next }); else unnote(w.who.uid, nid);
-      } catch (e2) { say("Couldn't react. Check your signal."); }
+    if (a === "react" || a === "reactpick") {
+      const w = (st.feed || []).find(x => x.id === t.dataset.w && x.who.uid === t.dataset.o); if (!w || w.who.self) return;
+      const mine = (w.reacts || []).find(r => r.uid === st.user.uid);
+      if (a === "reactpick") { openEmojiPicker(e => setReact(w, e), mine && mine.emoji); return; }
+      setReact(w, mine && mine.emoji === t.dataset.e ? null : t.dataset.e);
       return;
     }
     if (a === "accept" || a === "decline" || a === "cancelreq") {
@@ -1730,7 +1875,24 @@
       .soc-feed .soc-cmeta{display:flex;gap:8px;align-items:baseline;flex:none;font-size:12px;color:var(--muted)}
       .soc-feed .soc-cmeta .txt{font-size:12px;padding:0;color:var(--muted)}
       .soc-feed .soc-cform{display:flex;gap:8px;align-items:center}
-      .soc-feed .soc-cin{flex:1;border-radius:999px;padding:8px 14px;font-size:15px}
+      .soc-feed .soc-cin{flex:1;min-width:0;border-radius:20px;padding:8px 14px;font-size:16px;line-height:1.4;color:var(--fg);background:var(--raise);border:1px solid var(--line);max-height:8.5em;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;-webkit-user-modify:read-write}
+      .soc-feed .soc-cin:focus{border-color:var(--accent)}
+      .soc-feed .soc-cin:empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
+      .soc-feed .soc-cimg{display:block;margin-top:6px;max-width:min(240px,100%);max-height:240px;border-radius:10px}
+      .soc-feed .soc-cimg.ph{width:160px;height:100px;background:var(--raise);color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:center}
+      .soc-feed .soc-catt{position:relative;align-self:flex-start}
+      .soc-feed .soc-catt img{display:block;max-width:160px;max-height:160px;border-radius:10px}
+      .soc-feed .soc-catt .txt{position:absolute;top:4px;right:4px;width:28px;height:28px;padding:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:14px}
+      .soc-feed .soc-react.more{display:inline-flex;align-items:center;padding:5px 9px;color:var(--muted)}
+      #soc-pick .em-top{padding:8px 16px 0;display:flex;flex-direction:column;gap:8px}
+      #soc-pick .em-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+      #soc-pick .em-tab{flex:none;background:none;border:0;font-size:22px;padding:6px 8px;border-radius:10px}
+      #soc-pick .em-tab:active{background:var(--raise)}
+      #soc-pick .em-h{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
+      #soc-pick .em-h:first-child{margin-top:4px}
+      #soc-pick .em-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:2px}
+      #soc-pick .em{background:none;border:0;font-size:28px;line-height:1;height:46px;border-radius:10px;padding:0;cursor:pointer}
+      #soc-pick .em:active,#soc-pick .em.on{background:var(--tint,var(--raise));box-shadow:0 0 0 1px var(--accent) inset}
       .soc-name{background:none;border:0;padding:0;margin:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;min-width:0}
       #social-sheet .soc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
       #social-sheet .soc-tile{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:10px 12px}

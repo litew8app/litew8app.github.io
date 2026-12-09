@@ -28,7 +28,7 @@ service cloud.firestore {
         && onlyKeys(['from', 'name', 'username', 'type', 'at', 'wid', 'wname', 'emoji', 'text', 'cid'])
         && d.type in ['freq', 'friend', 'ch', 'chacc', 'chdec', 'chdone', 'chmiss', 'react', 'cmt', 'reply']
         && d.name is string && d.name.size() <= 40 && d.username is string && d.username.size() <= 21
-        && optStr('wid', 80) && optStr('wname', 60) && optStr('emoji', 8) && optStr('text', 160) && optStr('cid', 80)
+        && optStr('wid', 80) && optStr('wname', 60) && optStr('emoji', 32) && optStr('text', 160) && optStr('cid', 80)
         && (friends(to, me())
           || (d.type == 'freq' && exists(/databases/$(database)/documents/requests/$(me() + '_' + to))));
     }
@@ -83,20 +83,39 @@ service cloud.firestore {
         match /reactions/{rid} {
           allow read: if signedIn() && (uid == me() || friends(uid, me()));
           allow create, update: if hasProfile() && rid == me() && (uid == me() || friends(uid, me()))
-            && onlyKeys(['emoji', 'name', 'at']) && request.resource.data.emoji is string && request.resource.data.emoji.size() <= 8;
+            && onlyKeys(['emoji', 'name', 'at']) && request.resource.data.emoji is string
+            && request.resource.data.emoji.size() > 0 && request.resource.data.emoji.size() <= 32; // any emoji (longest is 14)
           allow delete: if signedIn() && rid == me();
         }
 
-        // Comments: you and the workout owner's friends can read and post (as yourself, 1-280 characters, only on a
+        // Comments: you and the workout owner's friends can read and post (as yourself, up to 280 characters, only on a
         // workout that exists). No editing. You can delete your own comment; the workout owner can delete any on it.
+        // A comment can carry a GIF/sticker from the keyboard (media: true); the picture itself is in media/{same id}.
+        // Text can be empty only when there's a GIF.
         match /comments/{cid} {
           allow read: if signedIn() && (uid == me() || friends(uid, me()));
           allow create: if hasProfile() && (uid == me() || friends(uid, me()))
             && exists(/databases/$(database)/documents/users/$(uid)/workouts/$(wid))
-            && onlyKeys(['by', 'name', 'username', 'text', 'at']) && request.resource.data.by == me()
-            && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 280
+            && onlyKeys(['by', 'name', 'username', 'text', 'media', 'at']) && request.resource.data.by == me()
+            && request.resource.data.text is string && request.resource.data.text.size() <= 280
+            && (request.resource.data.text.size() > 0
+              || (request.resource.data.get('media', false) == true
+                && exists(/databases/$(database)/documents/users/$(uid)/workouts/$(wid)/media/$(cid))))
+            && (!('media' in request.resource.data) || request.resource.data.media == true)
             && request.resource.data.name is string && request.resource.data.name.size() <= 40
             && request.resource.data.username is string && request.resource.data.username.size() <= 21;
+          allow delete: if signedIn() && (resource.data.by == me() || uid == me());
+        }
+
+        // The GIF/sticker for a comment (same id): {by, type, b64 = the picture as base64}. GIF / WebP / PNG only (no JPEG = no photo sharing),
+        // under ~700 KB of picture. Same readers as comments; you post as yourself; author or workout owner deletes.
+        match /media/{cid} {
+          allow read: if signedIn() && (uid == me() || friends(uid, me()));
+          allow create: if hasProfile() && (uid == me() || friends(uid, me()))
+            && exists(/databases/$(database)/documents/users/$(uid)/workouts/$(wid))
+            && onlyKeys(['by', 'type', 'b64']) && request.resource.data.by == me()
+            && request.resource.data.type in ['image/gif', 'image/webp', 'image/png']
+            && request.resource.data.b64 is string && request.resource.data.b64.size() > 0 && request.resource.data.b64.size() <= 960000;
           allow delete: if signedIn() && (resource.data.by == me() || uid == me());
         }
       }

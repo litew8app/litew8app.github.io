@@ -193,7 +193,38 @@ test("reactions: friends can react once each; strangers can't react or see", asy
   await assertFails(setDoc(doc(as("eve"), "users/alice/workouts/w1/reactions/eve"), { emoji: "🔥", name: "Eve", at: 1 }));
   await assertSucceeds(getDocs(collection(as("alice"), "users/alice/workouts/w1/reactions")));
   await assertFails(getDocs(collection(as("eve"), "users/alice/workouts/w1/reactions")));
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/reactions/bob"), { emoji: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", name: "Bob", at: 1 }));   // any emoji, even long flags
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/reactions/bob"), { emoji: "🧑‍🦯‍➡️", name: "Bob", at: 1 }));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/reactions/bob"), { emoji: "x".repeat(33), name: "Bob", at: 1 }));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/reactions/bob"), { emoji: "", name: "Bob", at: 1 }));
   await assertSucceeds(deleteDoc(doc(as("bob"), "users/alice/workouts/w1/reactions/bob")));
+});
+
+test("comment GIFs: friends post a GIF/WebP/PNG as themselves (no JPEG, size cap); a GIF-only comment needs its picture", async () => {
+  await seed(async db => {
+    for (const u of ["alice", "bob", "carl", "eve"]) await profile(db, u);
+    await makeFriends(db, "alice", "bob"); await makeFriends(db, "alice", "carl");
+    await setDoc(doc(db, "users/alice/workouts/w1"), { d: 1 });
+  });
+  const m = (by, over = {}) => ({ by, type: "image/gif", b64: "R0lGODlhAQABAAAAACw=", ...over });
+  const c = (by, over = {}) => ({ by, name: by, username: by, text: "", media: true, at: 1, ...over });
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/comments/g1"), c("bob")));                   // GIF-only comment before its picture
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g1"), m("bob")));
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/comments/g1"), c("bob")));
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g2"), m("bob", { type: "image/webp" })));
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/workouts/w1/comments/g2"), c("bob", { text: "beast" })));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g3"), m("bob", { type: "image/jpeg" })));   // no photos
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g4"), m("bob", { b64: "A".repeat(960001) })));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g5"), m("carl")));                     // posing
+  await assertFails(setDoc(doc(as("eve"), "users/alice/workouts/w1/media/g6"), m("eve")));                      // not a friend
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/media/g7"), m("bob", { extra: 1 })));
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/nope/media/g8"), m("bob")));                    // no such workout
+  await assertFails(setDoc(doc(as("bob"), "users/alice/workouts/w1/comments/g9"), c("bob", { media: "yes" })));
+  await assertSucceeds(getDoc(doc(as("carl"), "users/alice/workouts/w1/media/g1")));
+  await assertFails(getDoc(doc(as("eve"), "users/alice/workouts/w1/media/g1")));
+  await assertFails(deleteDoc(doc(as("carl"), "users/alice/workouts/w1/media/g1")));
+  await assertSucceeds(deleteDoc(doc(as("bob"), "users/alice/workouts/w1/media/g1")));
+  await assertSucceeds(deleteDoc(doc(as("alice"), "users/alice/workouts/w1/media/g2")));                       // owner cleans up
 });
 
 test("comments: owner and friends can post as themselves and read; strangers can't; author or owner can delete", async () => {
@@ -267,6 +298,7 @@ test("notes (bell): only to a friend or with a pending request; only you read yo
   const n = (from, over = {}) => ({ from, name: from, username: from, type: "react", at: 1, wid: "w1", wname: "Push", emoji: "🔥", ...over });
   await assertSucceeds(setDoc(doc(as("bob"), "users/alice/notes/r_w1_bob"), n("bob")));
   await assertSucceeds(setDoc(doc(as("bob"), "users/alice/notes/r_w1_bob"), n("bob", { emoji: "💪" })));          // change reaction
+  await assertSucceeds(setDoc(doc(as("bob"), "users/alice/notes/r_w1_bob"), n("bob", { emoji: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" })));          // any emoji
   await assertFails(setDoc(doc(as("eve"), "users/alice/notes/x"), n("eve")));                                    // stranger
   await assertFails(setDoc(doc(as("bob"), "users/alice/notes/y"), n("carl")));                                   // posing as someone else
   await assertFails(setDoc(doc(as("bob"), "users/alice/notes/z"), n("bob", { type: "spam" })));
