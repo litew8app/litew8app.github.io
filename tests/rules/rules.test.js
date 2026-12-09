@@ -284,3 +284,26 @@ test("notes (bell): only to a friend or with a pending request; only you read yo
   await assertFails(deleteDoc(doc(as("eve"), "users/alice/notes/freq_carl")));
   await assertSucceeds(deleteDoc(doc(as("alice"), "users/alice/notes/freq_carl")));                             // clear
 });
+
+test("push: you add and remove your own phone; nobody else reads it; only the public key is readable", async () => {
+  await seed(async db => {
+    await profile(db, "alice"); await profile(db, "bob");
+    await setDoc(doc(db, "config/pushkey"), { pub: "PUB" }); await setDoc(doc(db, "config/push"), { pub: "PUB", priv: "SECRET" });
+  });
+  const s = (uid, over = {}) => ({ uid, sub: { endpoint: "https://push.example/1", keys: { p256dh: "a", auth: "b" } }, at: 1, ...over });
+  await assertSucceeds(setDoc(doc(as("alice"), "pushsubs/alice_p1"), s("alice")));
+  await assertFails(setDoc(doc(as("bob"), "pushsubs/alice_p2"), s("bob")));                    // id must be yours
+  await assertFails(setDoc(doc(as("bob"), "pushsubs/bob_p1"), s("alice")));                    // posing
+  await assertFails(setDoc(doc(as("alice"), "pushsubs/alice_p3"), s("alice", { last: 5 })));   // can't set the cursor
+  await assertSucceeds(setDoc(doc(as("alice"), "pushsubs/alice_p1"), s("alice", { at: 2 }), { merge: true }));
+  await seed(async db => { await updateDoc(doc(db, "pushsubs/alice_p1"), { last: 9 }); });
+  await assertSucceeds(setDoc(doc(as("alice"), "pushsubs/alice_p1"), { at: 3 }, { merge: true })); // refresh keeps cursor
+  await assertFails(setDoc(doc(as("alice"), "pushsubs/alice_p1"), { last: 1 }, { merge: true }));
+  await assertFails(getDoc(doc(as("bob"), "pushsubs/alice_p1")));
+  await assertFails(deleteDoc(doc(as("bob"), "pushsubs/alice_p1")));
+  await assertSucceeds(getDoc(doc(as("bob"), "config/pushkey")));
+  await assertFails(getDoc(doc(as("bob"), "config/push")));
+  await assertFails(getDoc(doc(anon(), "config/pushkey")));
+  await assertFails(setDoc(doc(as("bob"), "config/pushkey"), { pub: "evil" }));
+  await assertSucceeds(deleteDoc(doc(as("alice"), "pushsubs/alice_p1")));
+});

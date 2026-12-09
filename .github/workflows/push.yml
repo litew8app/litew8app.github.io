@@ -1,0 +1,39 @@
+# Phone notifications: every few minutes, sends a push to each phone that turned notifications on and has new
+# bell notes (tools/send-push.mjs). Runs for both Firebase projects: live (FIREBASE_SA_LIVE) and beta (FIREBASE_SA_BETA).
+# GitHub only runs schedules from the main branch, roughly every 5 minutes, and sometimes later when GitHub is busy.
+# GitHub pauses schedules in a public repo after 60 days with no commits; re-enable it from the Actions tab if so.
+name: Phone notifications
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: push-notes
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools, sparse-checkout-cone-mode: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install
+        run: npm install --no-save --no-audit --no-fund firebase-admin@14 web-push@3 >/dev/null
+      - name: Send
+        env:
+          SA_LIVE: ${{ secrets.FIREBASE_SA_LIVE }}
+          SA_BETA: ${{ secrets.FIREBASE_SA_BETA }}
+        run: |
+          rc=0
+          for name in LIVE BETA; do
+            eval "SA=\$SA_$name"
+            [ -z "$SA" ] && { echo "No key for $name, skipping."; continue; }
+            printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+            GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node tools/send-push.mjs || rc=1
+          done
+          rm -f "$RUNNER_TEMP/sa.json"
+          exit $rc

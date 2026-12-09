@@ -216,7 +216,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   Firestore emulator and only then publishes (main → live project via secret `FIREBASE_SA_LIVE`, beta → beta
   project via `FIREBASE_SA_BETA`). Add a test for every rule change. Data layout: `users/{uid}` profile,
   `users/{uid}/friends/{fid}`, `users/{uid}/workouts/{wid}` (shared), `users/{uid}/shared/summary` (profile summary), `users/{uid}/backup/**` (private),
-  `usernames/{username}`, `requests/{from_to}`, `suggestions/{id}`. Security rules can't filter
+  `usernames/{username}`, `requests/{from_to}`, `suggestions/{id}`, `users/{uid}/notes/{id}` (bell), `pushsubs/{id}` + `config/pushkey` (phone notifications). Security rules can't filter
   queries, so the feed reads each friend's workouts separately. Owner = Shane's account IDs (one per Firebase project) in `isOwner()` in firestore.rules AND `OWNERS` in social.js; keep them in sync.
 - Phase 2 (accounts) UI lives in social.js: a Friends button added to the top bar opens its own sheet (`#social-sheet`):
   sign in / create account (name, username, email, password), finish setup, account card with username.
@@ -308,8 +308,19 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   Friends sheet (`notesBody()`): tap goes there (`noteGo()`: Feed post scrolled to + outlined via `data-post` / `focusPost()`,
   Feed → Challenges, a profile, or the Friends list), friend requests have inline Accept/Decline, Clear all. "Seen" =
   newest note time per phone (localStorage `<prefix>ntseen:<uid>`). Notes older than 30 days are deleted on load.
-  No push to a closed phone yet (needs a sender running somewhere; see Open questions). The older dots (Friends button,
-  Feed tab) still work as before.
+  The older dots (Friends button, Feed tab) still work as before.
+- Phone notifications / push (2026-12-08, Shane picked the free GitHub version): "Phone notifications" card at the top of
+  the bell sheet (while off) and in Settings (`pushCard()`). Turn on asks permission inside the tap (iPhone requirement),
+  subscribes with the browser's push service using the public key from `config/pushkey`, and saves the address to
+  `pushsubs/{uid}_{fp(endpoint)}` {uid, sub, at, ua}. States (`pushState()`): on / off / install (iPhone not opened
+  from the Home Screen) / update (iOS < 16.4) / denied / unsupported. Refreshed quietly on app start (re-saved daily);
+  Turn off and Sign out delete the doc and unsubscribe. Sender: `.github/workflows/push.yml` runs `tools/send-push.mjs`
+  every 5 min (GitHub schedules only run from main; they can lag, and pause after 60 days without commits) for both
+  projects with the existing FIREBASE_SA_* keys: per phone, notes newer than `last` (or `at`) → one notification
+  ("… (+N more)"), then `last` moves on (admin-only field); 404/410 deletes the phone. The VAPID key pair is made by the
+  job on first run: private in `config/push` (no client access), public in `config/pushkey`. `sw.js` shows the
+  notification (`push`), sets the app icon badge, and on tap focuses the open app (postMessage → `openNotes()`) or opens
+  `?open=notes`; social.js clears the icon badge when the app is visible. Wording in send-push.mjs `line()` mirrors `noteLine()`.
 - Sign-in is email + password only: on iPhone, links and Google pop-ups open in regular Safari, which has
   separate storage from the Home Screen app.
 - **Sign-up is open** (no invite codes; Shane's call 2026-12-03). The invite-code version is in git history
@@ -338,10 +349,8 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 
 ## Open questions / next up
 - Progress-photo ghost overlay (planned after auto line-up).
-- Real phone push notifications (app closed). Possible for Home Screen web apps (iOS 16.4+, Android Chrome) via Web Push /
-  Firebase Cloud Messaging, after each person taps "Allow". Needs something to send them when a note is written:
-  Cloud Functions need the Blaze plan (card on file; free allowance would likely cover this), or a free GitHub Actions
-  job that checks notes every few minutes (slower, cron can lag). Not decided; the notes collection is what either would read.
+- Faster push: the GitHub job is every ~5 min (often later). Instant would need Cloud Functions on Firebase's Blaze plan
+  (card on file; free allowance would likely cover it). Shane chose the free GitHub version for now.
 
 ### The plan (Android app, later)
 - Android only. The goal is a standalone app installed on his phone, ideally as a downloadable APK.

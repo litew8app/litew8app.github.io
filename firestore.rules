@@ -164,6 +164,22 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
     }
 
+    // Phone notifications (push). One doc per phone, id "<uid>_<phone>", holding the browser's push address.
+    // You add, refresh or remove your own; nobody else can read them. "last" (how far the sender got) is written only
+    // by the GitHub job with the admin key, so the phone can't change it.
+    match /pushsubs/{sid} {
+      allow read, delete: if signedIn() && resource.data.uid == me();
+      allow create: if hasProfile() && sid.matches(me() + '_.+') && request.resource.data.uid == me()
+        && onlyKeys(['uid', 'sub', 'at', 'ua']) && request.resource.data.sub is map;
+      allow update: if hasProfile() && resource.data.uid == me() && request.resource.data.uid == me()
+        && onlyKeys(['uid', 'sub', 'at', 'ua', 'last'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['last']);
+    }
+    // The public half of the push key (made by the GitHub job). The private half is in config/push, which no app can read.
+    match /config/{d} {
+      allow get: if signedIn() && d == 'pushkey';
+    }
+
     // Custom exercises waiting for the owner's review.
     // Doc id = "<uid>_<customExerciseId>". People keep their own up to date (never the owner's decision);
     // the owner reads them all and records a decision (add / merge / ignore).
