@@ -166,6 +166,13 @@
       const q = fb.query(fb.collection(db, "users", uid, "notes"), fb.orderBy("at", "desc"), fb.limit(60));
       return fb.onSnapshot(q, snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))), () => {});
     },
+    // ----- phone notifications: pushsubs/{uid}_{phone}; config/pushkey = public key made by the GitHub job -----
+    async pushKey() { const { fb, db } = await ready(); const snap = await fb.getDoc(fb.doc(db, "config", "pushkey")); return snap.exists() ? snap.data().pub : null; },
+    async savePushSub(id, uid, sub) {
+      const { fb, db } = await ready();
+      await fb.setDoc(fb.doc(db, "pushsubs", id), { uid, sub, at: fb.serverTimestamp(), ua: String(navigator.userAgent || "").slice(0, 120) }, { merge: true });
+    },
+    async delPushSub(id) { const { fb, db } = await ready(); await fb.deleteDoc(fb.doc(db, "pushsubs", id)); },
     async clearNotes(uid, ids) {
       const { fb, db } = await ready();
       for (let i = 0; i < ids.length; i += 400) {
@@ -312,7 +319,7 @@
     try {
       st.profile = await api.getProfile(st.user.uid);
       st.view = st.profile ? "account" : "finish";
-      if (st.profile) { watchNotes(); scheduleBackup(1500); scheduleShare(2500); scheduleSuggest(8000); pullReport(); loadFriends().then(() => { loadChallenges(); if (st.open || (typeof S !== "undefined" && S.tab === "feed")) loadFeed(); else setTimeout(() => checkComments().catch(() => {}), 4000); }); setTimeout(() => syncReportInput().catch(() => {}), 6000); }
+      if (st.profile) { watchNotes(); if (pushState() === "on") pushSubscribe(true).catch(() => {}); if (st.wantNotes) { st.wantNotes = false; openNotes(); } scheduleBackup(1500); scheduleShare(2500); scheduleSuggest(8000); pullReport(); loadFriends().then(() => { loadChallenges(); if (st.open || (typeof S !== "undefined" && S.tab === "feed")) loadFeed(); else setTimeout(() => checkComments().catch(() => {}), 4000); }); setTimeout(() => syncReportInput().catch(() => {}), 6000); }
     } catch (e) { st.view = "offline"; }
     paint();
   }
@@ -1045,6 +1052,71 @@
       if (ntUid === uid) ntStop = stop; else try { stop(); } catch (e) {}
     } catch (e) { if (ntUid === uid) ntUid = null; }
   }
+  /* ---------- phone notifications (push) ----------
+     The phone signs up with the browser's push service and saves that address in pushsubs/{uid}_{phone}. Every few
+     minutes a GitHub job (tools/send-push.mjs) sends one notification per phone for new notes. iPhone only allows this
+     from the Home Screen app (iOS 16.4+), and only after the person taps Allow. */
+  const pushOnKey = () => LS + "pushon:" + (st.user ? st.user.uid : ""), pushIdKey = () => LS + "pushid:" + (st.user ? st.user.uid : ""), pushAtKey = () => LS + "pushat:" + (st.user ? st.user.uid : "");
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  function pushState() {
+    if (!("serviceWorker" in navigator)) return "unsupported";
+    if (isIOS() && !standalone()) return "install";
+    if (!("PushManager" in window) || !("Notification" in window)) return isIOS() ? "update" : "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    return Notification.permission === "granted" && lsGet(pushOnKey(), false) ? "on" : "off";
+  }
+  const b64u = x => { const r = atob((x + "=".repeat((4 - x.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const pushSubId = sub => st.user.uid + "_" + fp(sub.endpoint);
+  // quiet = the app-start refresh: only re-save when the address changed or once a day.
+  async function pushSubscribe(quiet) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const pub = await api.pushKey(); if (!pub) throw Object.assign(new Error("nokey"), { code: "nokey" });
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(pub) });
+    }
+    const id = pushSubId(sub), j = sub.toJSON();
+    if (!quiet || lsGet(pushIdKey(), "") !== id || Date.now() - lsGet(pushAtKey(), 0) > 864e5) {
+      await api.savePushSub(id, st.user.uid, { endpoint: j.endpoint, keys: j.keys || {} }); lsSet(pushAtKey(), Date.now());
+    }
+    lsSet(pushIdKey(), id); lsSet(pushOnKey(), true);
+  }
+  async function pushOff() {
+    try {
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (sub) { await api.delPushSub(pushSubId(sub)).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+      else if (lsGet(pushIdKey(), "")) await api.delPushSub(lsGet(pushIdKey(), "")).catch(() => {});
+    } catch (e) {}
+    lsSet(pushOnKey(), false); lsSet(pushIdKey(), "");
+  }
+  function pushCard(compact) {
+    if (!st.user || !st.profile) return "";
+    const ps = pushState(), busy = st.pushBusy;
+    if (ps === "unsupported") return "";
+    if (ps === "on") return `<div class="card row soc-between" style="gap:10px"><div><div style="font-weight:600">Phone notifications</div><div class="muted" style="font-size:13px">On for this phone</div></div>
+      <button class="btn quiet sm" data-s="pushoff" ${busy ? "disabled" : ""}>Turn off</button></div>`;
+    const msg = {
+      off: "Get a notification on this phone when friends send requests, challenge you, react or comment, even when LITEW8 is closed. They can take a few minutes to arrive.",
+      install: "On iPhone, notifications only work from the Home Screen app. Add LITEW8 to your Home Screen, open it from there, then turn them on here.",
+      update: "Your iPhone needs iOS 16.4 or newer for notifications (Settings → General → Software Update).",
+      denied: "Notifications are blocked for LITEW8 on this phone. To allow them: iPhone: Settings → Notifications → LITEW8. Android: long-press the LITEW8 icon → App info → Notifications."
+    }[ps];
+    if (compact && ps !== "off" && ps !== "install") return "";
+    return `<div class="card stack" style="gap:8px"><div style="font-weight:600">Phone notifications</div><div class="muted" style="font-size:13px">${h(msg)}</div>
+      ${ps === "off" ? `<button class="btn sm" data-s="pushon" ${busy ? "disabled" : ""}>${busy ? "Turning on…" : "Turn on"}</button>` : ps === "install" && typeof openWelcome === "function" ? `<button class="btn quiet sm" data-s="pushhow">How to add it</button>` : ""}</div>`;
+  }
+  // Opened from a notification: ?open=notes on start, or a message from the service worker if the app was already open.
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("open") === "notes") { st.wantNotes = true; q.delete("open"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+  } catch (e) {}
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ev => {
+    if (ev.data && ev.data.open === "notes") { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }
+  });
+  const clearBadge = () => { try { if (document.visibilityState === "visible" && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) {} };
+  clearBadge(); document.addEventListener("visibilitychange", clearBadge);
+
   function markSeen() { const top = Math.max(lsGet(ntSeenKey(), 0), ...(st.notes || []).map(noteAt)); lsSet(ntSeenKey(), top); }
   const NT_ICON = { freq: "👋", friend: "🤝", ch: "🎯", chacc: "✅", chdec: "🙅", chdone: "🏆", chmiss: "⌛", cmt: "💬", reply: "💬" };
   // One line of text for a note. plain=true for toasts (no HTML).
@@ -1068,9 +1140,9 @@
   }
   function notesBody() {
     const list = st.notes || [], prev = st.ntPrev || 0;
-    if (!list.length) return `<div class="card muted" style="font-size:14px">Nothing yet. Friend requests, challenges, reactions and comments will show up here.</div>`;
+    if (!list.length) return `${pushCard(true)}<div class="card muted" style="font-size:14px">Nothing yet. Friend requests, challenges, reactions and comments will show up here.</div>`;
     const pending = new Set((st.incoming || []).map(r => r.from));
-    return `<div class="row soc-between"><span class="muted" style="font-size:12px">Last ${NOTE_DAYS} days</span>
+    return `${pushCard(true)}<div class="row soc-between"><span class="muted" style="font-size:12px">Last ${NOTE_DAYS} days</span>
         <button class="txt" style="font-size:13px" data-s="ntclear">${st.ntClearAsk ? "Clear all?" : "Clear all"}</button></div>
       <div class="soc-nts">${list.map(n => {
         const req = n.type === "freq" && pending.has(n.from) ? (st.incoming || []).find(r => r.from === n.from) : null;
@@ -1079,7 +1151,7 @@
             <span class="soc-ntt">${noteLine(n)}<span class="soc-ntm">${h(ago(noteAt(n)))}</span></span></button>
           ${req ? `<div class="row" style="gap:8px;padding:0 0 10px 46px"><button class="btn sm" data-s="accept" data-id="${h(req.id)}">Accept</button><button class="btn quiet sm" data-s="decline" data-id="${h(req.id)}">Decline</button></div>` : ""}
         </div>`; }).join("")}</div>
-      <div class="muted" style="font-size:12px;text-align:center;padding:6px 0">These show while LITEW8 is open.</div>`;
+      ${pushState() === "on" ? "" : `<div class="muted" style="font-size:12px;text-align:center;padding:6px 0">These show while LITEW8 is open.</div>`}`;
   }
   function openNotes() {
     st.open = true; st.panel = "notes"; st.prof = null; st.ntClearAsk = false;
@@ -1247,7 +1319,7 @@
         <div class="muted" style="font-size:14px">Sign in to back up to the cloud, share workouts with friends, and get the AI weekly report.</div>
         <button class="btn" data-s="open">Sign in or create an account</button></div>`;
     const p = st.profile;
-    return `${isOwner() ? reviewCard() : ""}${shareCard()}${aiCard()}${backupCard()}
+    return `${isOwner() ? reviewCard() : ""}${shareCard()}${pushCard()}${aiCard()}${backupCard()}
           <div class="card stack" style="gap:6px"><div class="eyebrow">Account</div>
             <div><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></div>
             <div class="muted" style="font-size:13px">${h(st.user.email || "")}</div>
@@ -1363,6 +1435,20 @@
     const t = ev.target.closest("[data-s]"); if (!t) return;
     const a = t.dataset.s;
     if (a === "notes") { openNotes(); return; }
+    if (a === "pushon") {
+      if (pushState() !== "off" || st.pushBusy) { paint(); return; }
+      // Ask right away, inside the tap (iPhone only shows the prompt for a tap).
+      Notification.requestPermission().then(async perm => {
+        if (perm !== "granted") { say(perm === "denied" ? "Notifications blocked. You can allow them in your phone's settings." : "Notifications not turned on."); paint(); return; }
+        st.pushBusy = true; paint();
+        try { await pushSubscribe(false); say("Notifications on for this phone"); }
+        catch (e) { say(e && e.code === "nokey" ? "Notifications are still being set up. Try again in 10 minutes." : "Couldn't turn on notifications. Check your signal and try again."); }
+        st.pushBusy = false; paint();
+      });
+      return;
+    }
+    if (a === "pushoff") { st.pushBusy = true; paint(); await pushOff(); st.pushBusy = false; say("Notifications off for this phone"); paint(); return; }
+    if (a === "pushhow") { st.open = false; st.panel = null; paint(); if (typeof S !== "undefined" && S.edit && S.edit.kind === "backup" && typeof renderSheet === "function") { S.edit = null; renderSheet(); } openWelcome(); return; }
     if (a === "ntgo") { noteGo((st.notes || []).find(n => n.id === t.dataset.id)); return; }
     if (a === "ntclear") {
       if (!st.ntClearAsk) { st.ntClearAsk = true; paint(); return; }
@@ -1493,7 +1579,7 @@
       catch (e) { bk.state = ""; say("Couldn't restore. Check your signal and try again."); }
       paint(); scheduleBackup(2000); return;
     }
-    if (a === "signout") { try { await api.signOut(); } catch (e) { say("Couldn't sign out. Try again."); } return; }
+    if (a === "signout") { if (lsGet(pushOnKey(), false)) await pushOff(); try { await api.signOut(); } catch (e) { say("Couldn't sign out. Try again."); } return; }
   });
 
   document.addEventListener("change", ev => {

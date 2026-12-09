@@ -87,3 +87,27 @@ self.addEventListener("fetch", e => {
       .catch(() => { clearTimeout(timer); saved().then(hit => hit ? finish(hit) : finish(Response.error())); });
   }));
 });
+
+// ---------- phone notifications ----------
+// The GitHub job (tools/send-push.mjs) sends {title, body, url, tag}. Show it; tapping opens the app on the bell.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : "" }; }
+  const base = self.registration.scope;
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || "LITEW8", {
+      body: d.body || "You have new notifications", tag: d.tag || "litew8-notes", renotify: true,
+      icon: base + "icons/icon-192-v3.png", badge: base + "icons/icon-192-v3.png", data: { url: d.url || base + "?open=notes" }
+    }),
+    self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge(d.n || 1).catch(() => {}) : null
+  ]));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope) && (BETA || !c.url.includes("/beta/")));
+    if (open) { open.postMessage({ open: "notes" }); return open.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});
