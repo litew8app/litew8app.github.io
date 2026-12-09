@@ -440,6 +440,7 @@
     const ft = document.querySelector('.tabs [data-t="feed"]');
     if (ft) ft.classList.toggle("soc-dot", feedDot());
     const nb = document.querySelector('[data-s="notes"]');
+    try { pushBanner(); } catch (e) {}
     if (nb) { nb.hidden = !(st.user && st.profile); const n = ntCount(); if (n) nb.dataset.n = n > 9 ? "9+" : n; else delete nb.dataset.n; }
   }
   async function addFriend(raw) {
@@ -1106,6 +1107,20 @@
     return `<div class="card stack" style="gap:8px"><div style="font-weight:600">Phone notifications</div><div class="muted" style="font-size:13px">${h(msg)}</div>
       ${ps === "off" ? `<button class="btn sm" data-s="pushon" ${busy ? "disabled" : ""}>${busy ? "Turning on…" : "Turn on"}</button>` : ps === "install" && typeof openWelcome === "function" ? `<button class="btn quiet sm" data-s="pushhow">How to add it</button>` : ""}</div>`;
   }
+  // Temporary banner under the top bar asking people to turn notifications on (Shane, 2026-12-08: "remove in a couple
+  // days"). It stops showing on its own after PUSH_BANNER_END; delete this block and its call in badge()/paint() then.
+  const PUSH_BANNER_END = "2026-12-15", pbXKey = () => LS + "pushbanx:" + (st.user ? st.user.uid : "");
+  function pushBanner() {
+    let el = document.getElementById("soc-pushban");
+    const ps = st.user && st.profile ? pushState() : "";
+    const show = (ps === "off" || ps === "install") && dayStr(0) < PUSH_BANNER_END && !lsGet(pbXKey(), false);
+    if (!show) { if (el) el.remove(); return; }
+    if (!el) { const top = document.querySelector("header.top"); if (!top) return; el = document.createElement("div"); el.id = "soc-pushban"; top.after(el); }
+    const html = ps === "off"
+      ? `<span class="pb-t">🔔 Get a heads-up when friends react, comment or challenge you.</span><button class="btn sm" data-s="pushon">Turn on</button><button class="txt pb-x" data-s="pushbanx" aria-label="Hide">✕</button>`
+      : `<span class="pb-t">🔔 Want notifications? On iPhone, add LITEW8 to your Home Screen and open it from there.</span>${typeof openWelcome === "function" ? `<button class="btn quiet sm" data-s="pushhow">How</button>` : ""}<button class="txt pb-x" data-s="pushbanx" aria-label="Hide">✕</button>`;
+    if (el.dataset.k !== ps + st.pushBusy) { el.innerHTML = html; el.dataset.k = ps + st.pushBusy; }
+  }
   // Opened from a notification: ?open=notes on start, or a message from the service worker if the app was already open.
   try {
     const q = new URLSearchParams(location.search);
@@ -1392,6 +1407,7 @@
   }
 
   function paint() {
+    try { pushBanner(); } catch (e) {}
     if (typeof S !== "undefined" && S && S.tab === "feed" && S.status === "ok" && typeof renderView === "function") {
       const y = window.scrollY, keepF = {};
       document.querySelectorAll("#soc-chf input, #soc-chf select").forEach(i => { if (i.id && i.id !== "chf-type") keepF[i.id] = i.value; });
@@ -1447,6 +1463,7 @@
       });
       return;
     }
+    if (a === "pushbanx") { lsSet(pbXKey(), true); pushBanner(); return; }
     if (a === "pushoff") { st.pushBusy = true; paint(); await pushOff(); st.pushBusy = false; say("Notifications off for this phone"); paint(); return; }
     if (a === "pushhow") { st.open = false; st.panel = null; paint(); if (typeof S !== "undefined" && S.edit && S.edit.kind === "backup" && typeof renderSheet === "function") { S.edit = null; renderSheet(); } openWelcome(); return; }
     if (a === "ntgo") { noteGo((st.notes || []).find(n => n.id === t.dataset.id)); return; }
@@ -1660,7 +1677,10 @@
     bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
     backup.replaceWith(wrap); wrap.append(bell, btn, backup);
     const css = document.createElement("style");
-    css.textContent = `[data-s="notes"]{position:relative}
+    css.textContent = `#soc-pushban{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 12px;border-radius:14px;background:var(--tint,rgba(124,92,255,.14));border:1px solid var(--tint-line,var(--accent));font-size:14px;line-height:1.35}
+      #soc-pushban .pb-t{flex:1;min-width:0}
+      #soc-pushban .pb-x{font-size:16px;color:var(--muted);padding:4px 2px}
+      [data-s="notes"]{position:relative}
       [data-s="notes"][hidden]{display:none}
       [data-s="notes"][data-n]::after{content:attr(data-n);position:absolute;top:-4px;right:-5px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--warn);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg)}
       #social-sheet .soc-nts{display:flex;flex-direction:column}

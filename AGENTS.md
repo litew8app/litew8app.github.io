@@ -321,6 +321,8 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   job on first run: private in `config/push` (no client access), public in `config/pushkey`. `sw.js` shows the
   notification (`push`), sets the app icon badge, and on tap focuses the open app (postMessage → `openNotes()`) or opens
   `?open=notes`; social.js clears the icon badge when the app is visible. Wording in send-push.mjs `line()` mirrors `noteLine()`.
+  TEMPORARY (2026-12-08): `pushBanner()` shows a "Turn on" banner under the top bar (signed-in, push off or iPhone not
+  installed, not dismissed via ✕) until `PUSH_BANNER_END` (2026-12-15), then hides itself. Delete the code after that.
 - Sign-in is email + password only: on iPhone, links and Google pop-ups open in regular Safari, which has
   separate storage from the Home Screen app.
 - **Sign-up is open** (no invite codes; Shane's call 2026-12-03). The invite-code version is in git history
