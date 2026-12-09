@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -250,14 +250,28 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   (`feedShape()`; PR = best estimated max beats every earlier workout of that exercise). Same fingerprint
   approach as backup (localStorage `<prefix>sh:<uid>`); turning sharing off deletes everything shared.
   Feed = each friend's workouts from the last 30 days (+ your own if sharing), newest first, max 40, weights
-  converted to the viewer's units. Reactions 🔥 💪 👏: one per person per workout in
-  `users/{owner}/workouts/{id}/reactions/{reactorUid}`.
+  converted to the viewer's units. Reactions: ANY emoji (2026-12-09), one per person per workout in
+  `users/{owner}/workouts/{id}/reactions/{reactorUid}` (rules: emoji string 1–32 chars; notes' `emoji` also 32).
+  🔥 💪 👏 always show as one-tap buttons, other emoji people used show after them, and the smiley-plus button opens
+  `openEmojiPicker()` (own element `#soc-pick`, search + category tabs + Quick/recent row in localStorage `<prefix>emrecent`).
+  The list is `emoji-data.js` (made by `tools/emoji/build.js` from the emojibase-data npm package; Unicode ≤ 15.0 so
+  iOS 16.4+ shows them all; no skin tones), loaded the first time the picker opens and cached by sw.js. `setReact()` does the write.
 - Comments (2026-12-04): under each feed workout. `users/{owner}/workouts/{wid}/comments/{id}` {by, name, username, text
   1–280, at}. Owner + owner's friends read/post (as themselves, workout must exist), no editing, delete your own or any on
   your own workout (rules + test). Shows the last 2 when there are more than 3 ("Show all N"). Drafts survive feed
   redraws (`st.cdraft`), Enter posts. Comments newer than your last feed visit get an accent bar; `checkComments()` on app
   start looks at your own workouts from the last 7 days and puts a dot on the Feed tab (`<prefix>cmtseen:<uid>`).
   Unsharing doesn't delete comments (Firestore doesn't cascade); they're just never shown.
+  GIFs in comments (2026-12-09, Shane's call: from the phone's keyboard, NOT a built-in GIF search). The comment box is a
+  contenteditable div (`.soc-cin`), because Chrome on Android only offers keyboard GIFs/stickers to rich editors, and only
+  while its "IME media insertion" feature is on (off by default on phones as of Chrome 153; chrome://flags). iPhone keyboard
+  GIFs copy to the clipboard and get pasted. Paste / drop / beforeinput handlers turn text into plain text and pictures into
+  an attachment (`takeImage()`, preview with ✕). GIF / WebP / PNG only, ≤ 700 KB (`MEDIA_MAX`); JPEG refused so it doesn't
+  become photo sharing. Stored in `users/{owner}/workouts/{wid}/media/{commentId}` {by, type, b64} (written first), the
+  comment gets `media: true` (text may then be empty). Rules + tests cover it. Feed loads each picture once (`mediaFor()`,
+  `st.media`). Deleting a comment deletes its media. Notes say "🎞️ GIF". Free-tier cost: Firestore storage (1 GiB) and
+  download (10 GiB/month); each GIF view = 1 read. If it ever matters, a built-in KLIPY GIF search (free API, stores only a
+  link) is the alternative; Tenor's API shut down 2026-06-30, GIPHY's free key is 100 calls/hour.
 - Phase 7 (exercise review) in social.js: every account's custom exercises are kept in `suggestions/<uid>_<customId>`
   {uid, cid, name, p, s, sets, by, username} (`syncSuggestions()`, merge-writes so the owner's decision stays).
   Owner-only "Exercise review" card (Settings tab) groups them by name: Add / Merge… (pick a LIB exercise) /
