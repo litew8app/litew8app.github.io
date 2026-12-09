@@ -1107,13 +1107,14 @@
     return `<div class="card stack" style="gap:8px"><div style="font-weight:600">Phone notifications</div><div class="muted" style="font-size:13px">${h(msg)}</div>
       ${ps === "off" ? `<button class="btn sm" data-s="pushon" ${busy ? "disabled" : ""}>${busy ? "Turning on…" : "Turn on"}</button>` : ps === "install" && typeof openWelcome === "function" ? `<button class="btn quiet sm" data-s="pushhow">How to add it</button>` : ""}</div>`;
   }
-  // Temporary banner under the top bar asking people to turn notifications on (Shane, 2026-12-08: "remove in a couple
-  // days"). It stops showing on its own after PUSH_BANNER_END; delete this block and its call in badge()/paint() then.
-  const PUSH_BANNER_END = "2026-12-15", pbXKey = () => LS + "pushbanx:" + (st.user ? st.user.uid : "");
+  // Banner under the top bar asking people to turn notifications on. Gone for good once they do. Each ✕ snoozes it
+  // (3 days, then 7); after the 3rd ✕ it never comes back for that person on that phone.
+  const pbXKey = () => LS + "pushbanx2:" + (st.user ? st.user.uid : ""), PB_SNOOZE = [3, 7];
+  const pbHidden = () => { const x = lsGet(pbXKey(), null); return !!x && (x.n > PB_SNOOZE.length || Date.now() < x.until); };
   function pushBanner() {
     let el = document.getElementById("soc-pushban");
     const ps = st.user && st.profile ? pushState() : "";
-    const show = (ps === "off" || ps === "install") && dayStr(0) < PUSH_BANNER_END && !lsGet(pbXKey(), false);
+    const show = (ps === "off" || ps === "install") && !pbHidden();
     if (!show) { if (el) el.remove(); return; }
     if (!el) { const top = document.querySelector("header.top"); if (!top) return; el = document.createElement("div"); el.id = "soc-pushban"; top.after(el); }
     const html = ps === "off"
@@ -1463,7 +1464,11 @@
       });
       return;
     }
-    if (a === "pushbanx") { lsSet(pbXKey(), true); pushBanner(); return; }
+    if (a === "pushbanx") {
+      const x = lsGet(pbXKey(), null) || { n: 0 }, n = x.n + 1;
+      lsSet(pbXKey(), { n, until: n <= PB_SNOOZE.length ? Date.now() + PB_SNOOZE[n - 1] * 864e5 : 0 });
+      say(n <= PB_SNOOZE.length ? "OK. You can turn notifications on any time from the bell." : "Got it, we won't ask again. You can turn them on from the bell."); pushBanner(); return;
+    }
     if (a === "pushoff") { st.pushBusy = true; paint(); await pushOff(); st.pushBusy = false; say("Notifications off for this phone"); paint(); return; }
     if (a === "pushhow") { st.open = false; st.panel = null; paint(); if (typeof S !== "undefined" && S.edit && S.edit.kind === "backup" && typeof renderSheet === "function") { S.edit = null; renderSheet(); } openWelcome(); return; }
     if (a === "ntgo") { noteGo((st.notes || []).find(n => n.id === t.dataset.id)); return; }
