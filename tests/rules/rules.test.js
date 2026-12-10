@@ -374,3 +374,19 @@ test("profile photos: any member sees them; only you set or remove yours; size a
   await assertFails(setDoc(doc(as("nobody"), "avatars/nobody"), { b64: pic, at: 1 }));
   await assertSucceeds(deleteDoc(doc(as("alice"), "avatars/alice")));
 });
+
+test("full-size profile photos: members can open one; only you set or remove yours; size capped", async () => {
+  await seed(async db => { await profile(db, "alice"); await profile(db, "eve"); });
+  const big = "/9j/" + "A".repeat(500000);
+  const adb = as("alice"), b = writeBatch(adb);
+  b.set(doc(adb, "avatars/alice"), { b64: "/9j/AAAA", at: 1 });
+  b.set(doc(adb, "avatarfull/alice"), { b64: big, at: 1 });
+  await assertSucceeds(b.commit());
+  await assertSucceeds(getDoc(doc(as("eve"), "avatarfull/alice")));
+  await assertFails(getDoc(doc(anon(), "avatarfull/alice")));
+  await assertFails(getDocs(collection(as("eve"), "avatarfull")));
+  await assertFails(setDoc(doc(as("eve"), "avatarfull/alice"), { b64: big, at: 1 }));
+  await assertFails(setDoc(doc(as("eve"), "avatarfull/eve"), { b64: "A".repeat(900001), at: 1 }));
+  await assertFails(deleteDoc(doc(as("eve"), "avatarfull/alice")));
+  await assertSucceeds(deleteDoc(doc(as("alice"), "avatarfull/alice")));
+});

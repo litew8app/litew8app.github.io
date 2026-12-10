@@ -163,6 +163,15 @@ service cloud.firestore {
       allow delete: if signedIn() && uid == me();
     }
 
+    // Full-size profile photo (2026-12-10): the whole picture (up to 1280px), shown when someone taps your photo.
+    // Same readers as avatars; only you write it; under Firestore's 1 MB doc limit.
+    match /avatarfull/{uid} {
+      allow get: if hasProfile();
+      allow create, update: if hasProfile() && uid == me() && onlyKeys(['b64', 'at'])
+        && request.resource.data.b64 is string && request.resource.data.b64.size() > 0 && request.resource.data.b64.size() <= 900000;
+      allow delete: if signedIn() && uid == me();
+    }
+
     // Friend requests, id = "<from>_<to>". Sender creates; either side can read or delete (decline / cancel / done).
     match /requests/{rid} {
       allow create: if hasProfile()

@@ -339,11 +339,17 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   `pushBanner()` shows a "Turn on" banner under the top bar (signed in, push off or iPhone not installed). Gone once
   they turn push on. Each ✕ snoozes it (`PB_SNOOZE`: 3 days, then 7); after the 3rd ✕ it never shows again on that
   phone (localStorage `<prefix>pushbanx2:<uid>` {n, until}). Shane's call 2026-12-08: keep it, but let it give up.
-- Profile photos (2026-12-10, Shane's ask): `avatars/{uid}` {b64 = square JPEG as base64, at}. Picked from Your profile
-  (My profile) or Settings → Account: `makeAvatar()` crops a square (tall photos crop a little above centre), 320px JPEG
-  0.85, stepping down until it fits `AV_MAX` (120,000 base64 chars, same cap in rules). Preview → "Use photo" / Cancel;
-  "Remove" deletes the doc. Readable by ANY member (like a name, so requests and friends-of-friends show a face); only you
-  write yours (rules + test). `avatar(uid, name, size)` draws it (initials on a purple circle when there's none) on feed
+- Profile photos (2026-12-10, Shane's ask): `avatars/{uid}` {b64 = small square JPEG as base64, at} + `avatarfull/{uid}`
+  {b64 = the whole photo, longest side ≤1280px, at}. Picked from My profile or Settings → Account → framing screen
+  (`openCropper()`, own element `#soc-crop`: drag to move, pinch / slider / mouse wheel to zoom 1–4×, circle mask; starts
+  centred, tall photos a little above centre). "Use photo" (`saveCrop()`): `cropSmall()` = the framed square at 320px JPEG
+  0.85 stepping down to fit `AV_MAX` (120,000 base64 chars), `makeFull()` = whole photo stepping down to fit `AVF_MAX`
+  (900,000, under Firestore's 1 MB doc limit); both written in one batch (`api.setAvatar(uid, small, full)`).
+  "Adjust" re-frames from the saved full photo and only rewrites the small one. "Remove" deletes both. Tapping a photo on a
+  profile header opens `openPhoto()` (`#soc-photo`, full-screen; shows the small one, then the full one, loaded only on
+  tap, cached per session in `avFull`). Not the original file: Firebase Storage needs the paid Blaze plan, and 1280px is
+  sharp on a phone. Comments show a 26px photo too. Readable by ANY member (like a name, so requests and friends-of-friends show a face); only you
+  write yours (rules + tests, both collections). `avatar(uid, name, size)` draws it (initials on a purple circle when there's none) on feed
   posts, posted challenges, friends list, friend requests, account cards and profiles. `avatarURL()` caches per phone in
   localStorage `<prefix>av:<uid>` (shows offline) and checks each person once per app session. This is not "sharing
   photos with friends" (Ruled out): progress photos still never leave the phone.

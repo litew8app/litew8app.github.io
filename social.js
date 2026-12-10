@@ -81,10 +81,19 @@
       const snap = await fb.getDoc(fb.doc(db, "avatars", uid));
       return snap.exists() ? snap.data() : null;
     },
-    async setAvatar(uid, b64) {
+    // b64 = the small round-crop version; full = the whole photo (up to 1280px), only downloaded when someone taps it.
+    // Both written together, so the two never get out of step. full === undefined keeps the existing full photo.
+    async setAvatar(uid, b64, full) {
       const { fb, db } = await ready();
-      const ref = fb.doc(db, "avatars", uid);
-      if (b64) await fb.setDoc(ref, { b64, at: fb.serverTimestamp() }); else await fb.deleteDoc(ref);
+      const b = fb.writeBatch(db), ref = fb.doc(db, "avatars", uid), fref = fb.doc(db, "avatarfull", uid);
+      if (b64) b.set(ref, { b64, at: fb.serverTimestamp() }); else b.delete(ref);
+      if (!b64 || full === null) b.delete(fref); else if (full) b.set(fref, { b64: full, at: fb.serverTimestamp() });
+      await b.commit();
+    },
+    async getAvatarFull(uid) {
+      const { fb, db } = await ready();
+      const snap = await fb.getDoc(fb.doc(db, "avatarfull", uid));
+      return snap.exists() ? snap.data() : null;
     },
     async usernameTaken(username) {
       const { fb, db } = await ready();
@@ -331,31 +340,120 @@
     const u = src || avatarURL(uid);
     return `<span class="soc-av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px" aria-hidden="true">${u ? `<img src="${h(u)}" alt="">` : h(initials(name))}</span>`;
   }
-  // Picked photo -> square JPEG. Tall photos crop a little above centre (faces sit high in a portrait shot).
-  async function makeAvatar(file) {
-    let img;
-    try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); }
-    catch (e) {
-      img = await new Promise((res, rej) => { const i = new Image(), url = URL.createObjectURL(file);
-        i.onload = () => { URL.revokeObjectURL(url); res(i); }; i.onerror = () => { URL.revokeObjectURL(url); rej(new Error("decode")); }; i.src = url; });
-    }
-    const w = img.width, ht = img.height, s = Math.min(w, ht);
-    if (!s) throw new Error("decode");
-    const sx = (w - s) / 2, sy = ht > w ? (ht - s) * 0.3 : (ht - s) / 2;
-    for (const [px, q] of [[AV_PX, 0.85], [AV_PX, 0.72], [256, 0.7], [200, 0.6]]) {
-      const c = document.createElement("canvas"); c.width = c.height = px;
-      const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
-      g.drawImage(img, sx, sy, s, s, 0, 0, px, px);
+  // Photo loading: an <img> applies the phone's rotation (EXIF) both on screen and when drawn onto a canvas.
+  function loadImg(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("decode")); i.src = src; });
+  }
+  function jpegFit(draw, sizes, max) { // try each [px, quality] until the base64 fits
+    for (const [w, ht, q] of sizes) {
+      const c = document.createElement("canvas"); c.width = w; c.height = ht;
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; draw(g, w, ht);
       const url = c.toDataURL("image/jpeg", q);
-      if (url.length - 23 <= AV_MAX) return url;
+      if (url.length - 23 <= max) return url;
     }
     throw new Error("big");
   }
+  // Small round-crop version from the square the person framed (source pixels sx, sy, size).
+  const cropSmall = (img, sx, sy, sz) => jpegFit((g, w) => g.drawImage(img, sx, sy, sz, sz, 0, 0, w, w), [[AV_PX, AV_PX, 0.85], [AV_PX, AV_PX, 0.72], [256, 256, 0.7], [200, 200, 0.6]], AV_MAX);
+  // Full version: the whole photo, longest side up to 1280px (sharp on a phone screen, ~150-400 KB).
+  const AVF_MAX = 900000; // base64 characters; Firestore docs top out at 1 MB
+  function makeFull(img) {
+    const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    const sizes = [[1280, 0.85], [1280, 0.75], [1080, 0.75], [900, 0.7]].map(([L, q]) => { const k = Math.min(1, L / Math.max(W, H)); return [Math.round(W * k), Math.round(H * k), q]; });
+    return jpegFit((g, w, ht) => g.drawImage(img, 0, 0, w, ht), sizes, AVF_MAX);
+  }
+
+  /* Framing screen: drag to move, pinch (or the slider) to zoom. The circle is what shows on small photos
+     (feed, comments, lists); tapping a profile photo shows the whole picture. */
+  let crop = null;
+  function openCropper(img, srcUrl, keepFull) {
+    closeCropper();
+    const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    const el = document.createElement("div"); el.id = "soc-crop";
+    el.innerHTML = `<div class="cr-top"><button class="txt" data-cr="cancel">Cancel</button><b>Move and zoom</b><button class="txt" data-cr="save">Use photo</button></div>
+      <div class="cr-mid"><div class="cr-box"><img alt="" draggable="false"><div class="cr-ring"></div></div></div>
+      <div class="cr-bot"><span aria-hidden="true">−</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><span aria-hidden="true">+</span></div>
+      <div class="cr-hint muted">Drag to move · pinch to zoom. The circle is how it looks on the feed and in comments. Tapping your photo on your profile shows the whole picture.</div>`;
+    document.body.appendChild(el);
+    const box = el.querySelector(".cr-box"), im = el.querySelector("img"), range = el.querySelector("input");
+    im.src = srcUrl;
+    const V = () => box.clientWidth;
+    crop = { el, img, W, H, z: 1, ox: 0, oy: 0, keepFull, ptrs: new Map() };
+    const base = () => V() / Math.min(W, H);
+    const clamp = () => { const v = V(), sc = base() * crop.z;
+      crop.ox = Math.min(0, Math.max(v - W * sc, crop.ox)); crop.oy = Math.min(0, Math.max(v - H * sc, crop.oy)); };
+    const draw = () => { clamp(); const sc = base() * crop.z; im.style.width = W * sc + "px"; im.style.height = H * sc + "px"; im.style.transform = `translate(${crop.ox}px,${crop.oy}px)`; range.value = crop.z; };
+    const zoomAt = (z, cx, cy) => { const sc0 = base() * crop.z; z = Math.max(1, Math.min(4, z)); const sc1 = base() * z;
+      crop.ox = cx - (cx - crop.ox) * sc1 / sc0; crop.oy = cy - (cy - crop.oy) * sc1 / sc0; crop.z = z; draw(); };
+    // start: centred, tall photos framed a little above centre (faces sit high)
+    { const v = V(), sc = base(); crop.ox = (v - W * sc) / 2; crop.oy = H > W ? -(H * sc - v) * 0.3 : (v - H * sc) / 2; draw(); }
+    crop.draw = draw; crop.base = base; crop.V = V;
+    range.addEventListener("input", () => zoomAt(+range.value, V() / 2, V() / 2));
+    box.addEventListener("wheel", ev => { ev.preventDefault(); const r = box.getBoundingClientRect(); zoomAt(crop.z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+    let last = null;
+    const state = () => { const r = box.getBoundingClientRect(), ps = [...crop.ptrs.values()];
+      const mx = ps.reduce((a, p) => a + p.x, 0) / ps.length - r.left, my = ps.reduce((a, p) => a + p.y, 0) / ps.length - r.top;
+      const d = ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0; return { mx, my, d, n: ps.length }; };
+    box.addEventListener("pointerdown", ev => { try { box.setPointerCapture(ev.pointerId); } catch (e) {} crop.ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); last = state(); });
+    box.addEventListener("pointermove", ev => {
+      if (!crop.ptrs.has(ev.pointerId)) return;
+      crop.ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const now = state();
+      if (last && now.n === last.n) {
+        crop.ox += now.mx - last.mx; crop.oy += now.my - last.my;
+        if (now.n > 1 && last.d) { zoomAt(crop.z * now.d / last.d, now.mx, now.my); } else draw();
+      }
+      last = now;
+    });
+    const up = ev => { crop && crop.ptrs.delete(ev.pointerId); last = crop && crop.ptrs.size ? state() : null; };
+    box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+    el.addEventListener("click", ev => { const b = ev.target.closest("[data-cr]"); if (!b) return; if (b.dataset.cr === "cancel") closeCropper(); else saveCrop(); });
+  }
+  function closeCropper() { if (crop) { crop.el.remove(); crop = null; } }
+  async function saveCrop() {
+    if (!crop || st.avBusy) return;
+    const c = crop, sc = c.base() * c.z, sz = c.V() / sc;
+    const btn = c.el.querySelector('[data-cr="save"]');
+    st.avBusy = true; btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const small = cropSmall(c.img, -c.ox / sc, -c.oy / sc, sz);
+      const full = c.keepFull ? undefined : makeFull(c.img);
+      await api.setAvatar(st.user.uid, small.split(",")[1], full && full.split(",")[1]);
+      setAvatarLocal(st.user.uid, small); avFull[st.user.uid] = full || avFull[st.user.uid];
+      closeCropper(); say("Profile photo saved");
+    } catch (e) {
+      say(e && e.message === "big" ? "That photo is too detailed. Try another." : "Couldn't save the photo. Check your signal and try again.");
+      btn.disabled = false; btn.textContent = "Use photo";
+    }
+    st.avBusy = false; paint();
+  }
+  // Full-screen viewer: tap a profile photo. Shows the small one right away, then the full one when it arrives.
+  const avFull = {};
+  async function openPhoto(uid, name) {
+    const small = avatarURL(uid); if (!small) return;
+    const el = document.createElement("div"); el.id = "soc-photo"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", (name || "") + " photo");
+    el.innerHTML = `<button class="ph-x" aria-label="Close">✕</button><img alt="${h(name || "")}" src="${h(avFull[uid] || small)}"><div class="ph-n">${h(name || "")}</div>`;
+    document.body.appendChild(el);
+    el.addEventListener("click", () => el.remove());
+    if (avFull[uid] === undefined && api.getAvatarFull) {
+      avFull[uid] = null;
+      try { const d = await api.getAvatarFull(uid); avFull[uid] = d && d.b64 ? "data:image/jpeg;base64," + d.b64 : false; }
+      catch (e) { delete avFull[uid]; }
+    }
+    const img = el.querySelector("img"); if (img && avFull[uid]) img.src = avFull[uid];
+  }
+  // "Adjust": re-frame the circle from the full photo already saved (no new upload of the full one).
+  async function adjustPhoto() {
+    let u = avFull[st.user.uid];
+    if (!u) { try { const d = await api.getAvatarFull(st.user.uid); u = avFull[st.user.uid] = d && d.b64 ? "data:image/jpeg;base64," + d.b64 : false; } catch (e) { say("Couldn't load your photo. Check your signal."); return; } }
+    if (!u) { say("Pick the photo again to adjust it."); return; }
+    openCropper(await loadImg(u), u, true);
+  }
   function photoButtons() {
     const has = !!avatarURL(st.user.uid);
-    if (st.avPreview) return `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-s="avsave" ${st.avBusy ? "disabled" : ""}>${st.avBusy ? "Saving…" : "Use photo"}</button><button class="btn quiet sm" data-s="avcancel">Cancel</button></span>`;
-    return `<span class="row" style="gap:6px;flex-wrap:nowrap"><label class="btn quiet sm soc-avpick">${has ? "Change photo" : "Add photo"}<input type="file" accept="image/*" hidden></label>${has ? `<button class="txt muted" style="font-size:13px" data-s="avdel">${st.avDelAsk ? "Remove?" : "Remove"}</button>` : ""}</span>`;
+    return `<span class="row" style="gap:8px;flex-wrap:nowrap"><label class="btn quiet sm soc-avpick">${has ? "Change photo" : "Add photo"}<input type="file" accept="image/*" hidden></label>${has ? `<button class="txt" style="font-size:13px" data-s="avadj">Adjust</button><button class="txt muted" style="font-size:13px" data-s="avdel">${st.avDelAsk ? "Remove?" : "Remove"}</button>` : ""}</span>`;
   }
+
 
   function friendly(e) {
     const c = (e && e.code) || "";
@@ -1125,11 +1223,12 @@
     const row = c => {
       const self = c.by === uid, t = tms(c.at), fresh = !self && st.cmtSeenPrev && t > st.cmtSeenPrev;
       const nm = self ? "You" : c.name || "@" + c.username;
-      const name = self || friendIds.has(c.by) ? `<button class="soc-name" data-s="prof" data-u="${h(c.by)}"><b>${h(nm)}</b></button>` : `<b>${h(nm)}</b>`;
+      const name = `<button class="soc-name" data-s="prof" data-u="${h(c.by)}" data-n="${h(c.name || "")}" data-un="${h(c.username || "")}"><b>${h(nm)}</b></button>`;
+      const face = `<button class="soc-name soc-cav" data-s="prof" data-u="${h(c.by)}" data-n="${h(c.name || "")}" data-un="${h(c.username || "")}" aria-label="${h(nm)}">${avatar(c.by, c.name || c.username, 26)}</button>`;
       const can = self || w.who.self;
       let pic = "";
       if (c.media) { const m = mediaFor(w, c); pic = m ? `<img class="soc-cimg" src="${h(m)}" alt="GIF" loading="lazy">` : m === false ? "" : `<div class="soc-cimg ph">GIF…</div>`; }
-      return `<div class="soc-cmt${fresh ? " new" : ""}"><div class="soc-ctext">${name} ${h(c.text)}${pic}</div>
+      return `<div class="soc-cmt${fresh ? " new" : ""}">${face}<div class="soc-ctext">${name} ${h(c.text)}${pic}</div>
         <div class="soc-cmeta"><span>${h(ago(t))}</span>${can ? `<button class="txt" data-s="cdel" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-c="${h(c.id)}">${st.cdelAsk === c.id ? "Delete?" : "Delete"}</button>` : ""}</div></div>`;
     };
     const att = st.cimg[k];
@@ -1511,7 +1610,7 @@
   }
   function profileBody() {
     const p = st.prof, s = p.sum, you = myUnits();
-    const head = `<div class="card soc-phead">${avatar(p.uid, p.name || p.username, 72, p.self ? st.avPreview : null)}
+    const head = `<div class="card soc-phead">${avatarURL(p.uid) ? `<button class="soc-name soc-avbtn" data-s="avview" data-u="${h(p.uid)}" data-n="${h(p.name || "")}" aria-label="See photo">${avatar(p.uid, p.name || p.username, 72)}</button>` : avatar(p.uid, p.name || p.username, 72)}
         <div class="soc-pht"><div style="font-size:20px;font-weight:700">${h(p.name || (p.stranger ? "" : "Friend"))}</div>
         <div class="muted" style="font-size:14px">${p.username ? "@" + h(p.username) : ""}${!p.self && !p.stranger && sinceStr(p.since) ? ` · friends since ${h(sinceStr(p.since))}` : ""}</div>
         ${p.self ? photoButtons() : ""}</div>
@@ -1569,7 +1668,7 @@
     const p = st.profile;
     return `${isOwner() ? reviewCard() : ""}${shareCard()}${pushCard()}${aiCard()}${backupCard()}
           <div class="card stack" style="gap:6px"><div class="eyebrow">Account</div>
-            <div class="soc-who">${avatar(st.user.uid, p.name, 48, st.avPreview)}<span class="soc-whot"><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></span></div>
+            <div class="soc-who">${avatar(st.user.uid, p.name, 48)}<span class="soc-whot"><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></span></div>
             <div>${photoButtons()}</div>
             <div class="muted" style="font-size:12px">Your profile photo shows on your profile and feed posts. Anyone on LITEW8 can see it, like your name.</div>
             <div class="muted" style="font-size:13px">${h(st.user.email || "")}</div>
@@ -1707,8 +1806,9 @@
     const f = inp.files && inp.files[0]; inp.value = ""; if (!f) return;
     if (!/^image\//.test(f.type || "image/")) { say("Pick a photo."); return; }
     st.avDelAsk = false;
-    try { st.avPreview = await makeAvatar(f); paint(); }
-    catch (e) { say(e && e.message === "big" ? "That photo is too detailed. Try another." : "Couldn't read that photo. Try a JPEG or PNG."); }
+    const url = URL.createObjectURL(f);
+    try { openCropper(await loadImg(url), url, false); }
+    catch (e) { URL.revokeObjectURL(url); say("Couldn't read that photo. Try a JPEG or PNG."); }
   });
   // GIF button: pick a saved GIF from the phone. The file keeps its animation (a clipboard copy often doesn't).
   document.addEventListener("change", ev => {
@@ -1763,7 +1863,7 @@
     }
     if (a === "open") { st.panel = null; st.open = true; st.err = ""; st.note = ""; st.ferr = ""; if (!st.watching || st.view === "offline") start(); else { paint(); loadFriends().then(loadChallenges); } return; }
     if (a === "opensettings") { st.open = false; st.prof = null; st.profStack = []; st.panel = null; paint(); if (typeof openSettings === "function") openSettings(); return; }
-    if (a === "close") { st.open = false; st.prof = null; st.profStack = []; st.panel = null; st.avPreview = null; paint(); return; }
+    if (a === "close") { st.open = false; st.prof = null; st.profStack = []; st.panel = null; paint(); return; }
     if (a === "prof") {
       if (!st.user || !st.profile || !t.dataset.u) return;
       if (st.prof) { if (st.prof.uid === t.dataset.u) return; (st.profStack = st.profStack || []).push(st.prof); } else st.profStack = [];
@@ -1773,7 +1873,7 @@
       return;
     }
     if (a === "profback") {
-      st.avPreview = null; st.ferr = "";
+      st.ferr = "";
       if ((st.profStack || []).length) { st.prof = st.profStack.pop(); paint(); const sc = document.querySelector("#social-sheet .sh-b"); if (sc) sc.scrollTop = st.prof.scroll || 0; return; }
       const back = st.prof && st.prof.from === "friends"; st.prof = null; if (!back) { st.open = false; st.panel = null; } paint(); return;
     }
@@ -1783,18 +1883,12 @@
       if (st.prof === p && p && (st.friends || []).some(f => f.uid === p.uid)) openProfile(p.uid); // they'd already asked you -> now friends
       return;
     }
-    if (a === "avcancel") { st.avPreview = null; paint(); return; }
-    if (a === "avsave") {
-      if (!st.avPreview || st.avBusy) return;
-      st.avBusy = true; paint();
-      try { await api.setAvatar(st.user.uid, st.avPreview.split(",")[1]); setAvatarLocal(st.user.uid, st.avPreview); st.avPreview = null; say("Profile photo saved"); }
-      catch (e) { say("Couldn't save the photo. Check your signal and try again."); }
-      st.avBusy = false; paint(); return;
-    }
+    if (a === "avview") { openPhoto(t.dataset.u, t.dataset.n); return; }
+    if (a === "avadj") { adjustPhoto(); return; }
     if (a === "avdel") {
       if (!st.avDelAsk) { st.avDelAsk = true; paint(); return; }
       st.avDelAsk = false;
-      try { await api.setAvatar(st.user.uid, null); setAvatarLocal(st.user.uid, null); say("Profile photo removed"); }
+      try { await api.setAvatar(st.user.uid, null); setAvatarLocal(st.user.uid, null); avFull[st.user.uid] = false; say("Profile photo removed"); }
       catch (e) { say("Couldn't remove it. Check your signal."); }
       paint(); return;
     }
@@ -2038,7 +2132,26 @@
       .soc-feed .soc-cmts>[data-s="call"]{align-self:flex-start;padding:0}
       .soc-feed .soc-cmt{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:14px;line-height:1.4}
       .soc-feed .soc-cmt.new{border-left:2px solid var(--accent);padding-left:8px}
-      .soc-feed .soc-ctext{min-width:0;overflow-wrap:anywhere}
+      .soc-feed .soc-ctext{min-width:0;overflow-wrap:anywhere;flex:1}
+      .soc-feed .soc-cmt{align-items:flex-start}
+      .soc-feed .soc-cmeta{padding-top:3px}
+      .soc-feed .soc-cav{flex:none;line-height:0}
+      .soc-avbtn{flex:none;line-height:0;border-radius:50%}
+      #soc-crop{position:fixed;inset:0;z-index:2000;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+      #soc-crop .cr-top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-size:16px}
+      #soc-crop .cr-top .txt{font-size:16px;color:#fff}
+      #soc-crop .cr-top [data-cr="save"]{color:var(--accent,#8a63ff);font-weight:700}
+      #soc-crop .cr-mid{flex:1;display:flex;align-items:center;justify-content:center;padding:16px}
+      #soc-crop .cr-box{position:relative;width:min(88vw,420px,60vh);aspect-ratio:1;overflow:hidden;touch-action:none;cursor:grab;background:#111}
+      #soc-crop .cr-box img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-select:none;pointer-events:none}
+      #soc-crop .cr-ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,.6);outline:2px solid rgba(255,255,255,.85);outline-offset:-2px;pointer-events:none}
+      #soc-crop .cr-bot{display:flex;align-items:center;gap:12px;padding:4px 32px;font-size:20px}
+      #soc-crop .cr-bot input{flex:1;accent-color:var(--accent,#8a63ff)}
+      #soc-crop .cr-hint{font-size:13px;text-align:center;padding:10px 24px 18px;color:#aaa;line-height:1.4}
+      #soc-photo{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+      #soc-photo img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:6px}
+      #soc-photo .ph-n{color:#fff;font-weight:700;font-size:16px}
+      #soc-photo .ph-x{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:14px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:18px}
       .soc-feed .soc-ctext .soc-name{padding:0;font-size:14px}
       .soc-feed .soc-cmeta{display:flex;gap:8px;align-items:baseline;flex:none;font-size:12px;color:var(--muted)}
       .soc-feed .soc-cmeta .txt{font-size:12px;padding:0;color:var(--muted)}
