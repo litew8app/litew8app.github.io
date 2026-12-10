@@ -1068,17 +1068,21 @@
       ${list.length > shown.length ? `<button class="txt" style="font-size:13px" data-s="call" data-k="${h(k)}">Show all ${list.length} comments</button>` : ""}
       ${shown.map(row).join("")}
       ${att ? `<div class="soc-catt"><img src="${h(att)}" alt="GIF to post"><button class="txt" data-s="cimgx" data-k="${h(k)}" aria-label="Remove GIF">✕</button></div>` : ""}
-      <div class="soc-cform"><div class="soc-cin" contenteditable="true" role="textbox" data-k="${h(k)}" enterkeyhint="send" autocapitalize="sentences" data-ph="${w.who.self ? "Reply… (or paste a GIF)" : "Add a comment or GIF…"}" aria-label="Comment">${h(st.cdraft[k] || "")}</div>
+      <div class="soc-cform"><div class="soc-cin" contenteditable="true" role="textbox" data-k="${h(k)}" enterkeyhint="send" autocapitalize="sentences" data-ph="${w.who.self ? "Reply…" : "Add a comment…"}" aria-label="Comment">${h(st.cdraft[k] || "")}</div>
+        <label class="soc-cgif" aria-label="Add a GIF from your phone">GIF<input type="file" accept="image/gif,image/webp" data-k="${h(k)}" hidden></label>
         <button class="txt" data-s="cpost" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Post</button></div>
     </div>`;
   }
   // A picture arrived in a comment box (keyboard insert, paste or drop): check it and attach it.
-  function takeImage(box, file) {
+  function takeImage(box, file, fromPaste) {
     const k = box.dataset.k;
     if (!MEDIA_TYPES.includes(file.type)) { say(file.type === "image/jpeg" ? "Photos can't go in comments. GIFs and stickers can." : "That kind of picture isn't supported. Try a GIF."); return; }
     if (file.size > MEDIA_MAX) { say(`That GIF is too big (${Math.round(file.size / 1024)} KB, max ${MEDIA_MAX / 1024} KB). Try a smaller one.`); return; }
     const r = new FileReader();
-    r.onload = () => { st.cimg[k] = String(r.result); paint(); };
+    r.onload = () => { st.cimg[k] = String(r.result); paint();
+      // Android Chrome (and some keyboards) flatten a copied GIF to a still PNG on the clipboard. Say so.
+      if (fromPaste && file.type === "image/png") say("Pasted as a still picture. To keep a GIF moving, save it to your phone and tap GIF.");
+    };
     r.readAsDataURL(file);
   }
   async function postComment(ouid, wid) {
@@ -1563,7 +1567,7 @@
     if (!dt) return null;
     const files = [...(dt.files || [])];
     [...(dt.items || [])].forEach(it => { if (it.kind === "file" && !files.length) { const f = it.getAsFile(); if (f) files.push(f); } });
-    return files.find(f => /^image\//.test(f.type)) || null;
+    return files.find(f => f.type === "image/gif") || files.find(f => /^image\//.test(f.type)) || null;
   }
   document.addEventListener("input", ev => {
     const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
@@ -1575,13 +1579,20 @@
     const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
     ev.preventDefault();
     const f = imgFrom(ev.clipboardData);
-    if (f) { takeImage(i, f); return; }
+    if (f) { takeImage(i, f, true); return; }
     const t = (ev.clipboardData && ev.clipboardData.getData("text/plain")) || "";
     if (t) document.execCommand("insertText", false, t.replace(/\s*\n\s*/g, " "));
   });
   document.addEventListener("drop", ev => {
     const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
     ev.preventDefault(); const f = imgFrom(ev.dataTransfer); if (f) takeImage(i, f);
+  });
+  // GIF button: pick a saved GIF from the phone. The file keeps its animation (a clipboard copy often doesn't).
+  document.addEventListener("change", ev => {
+    const inp = ev.target.closest && ev.target.closest(".soc-cgif input"); if (!inp) return;
+    const f = inp.files && inp.files[0]; inp.value = "";
+    const box = document.querySelector(`.soc-cin[data-k="${CSS.escape(inp.dataset.k)}"]`);
+    if (f && box) takeImage(box, f);
   });
   // Some keyboards deliver the GIF as an input event instead of a paste.
   document.addEventListener("beforeinput", ev => {
@@ -1877,6 +1888,8 @@
       .soc-feed .soc-cform{display:flex;gap:8px;align-items:center}
       .soc-feed .soc-cin{flex:1;min-width:0;border-radius:20px;padding:8px 14px;font-size:16px;line-height:1.4;color:var(--fg);background:var(--raise);border:1px solid var(--line);max-height:8.5em;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;-webkit-user-modify:read-write}
       .soc-feed .soc-cin:focus{border-color:var(--accent)}
+      .soc-feed .soc-cgif{flex:none;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:5px 7px;cursor:pointer;line-height:1}
+      .soc-feed .soc-cgif:active{color:var(--accent);border-color:var(--accent)}
       .soc-feed .soc-cin:empty::before{content:attr(data-ph);color:var(--muted);pointer-events:none}
       .soc-feed .soc-cimg{display:block;margin-top:6px;max-width:min(240px,100%);max-height:240px;border-radius:10px}
       .soc-feed .soc-cimg.ph{width:160px;height:100px;background:var(--raise);color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:center}

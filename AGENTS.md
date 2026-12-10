@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -265,7 +265,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   GIFs in comments (2026-12-09, Shane's call: from the phone's keyboard, NOT a built-in GIF search). The comment box is a
   contenteditable div (`.soc-cin`), because Chrome on Android only offers keyboard GIFs/stickers to rich editors, and only
   while its "IME media insertion" feature is on (off by default on phones as of Chrome 153; chrome://flags). iPhone keyboard
-  GIFs copy to the clipboard and get pasted. Paste / drop / beforeinput handlers turn text into plain text and pictures into
+  GIFs copy to the clipboard and get pasted. A "GIF" button (`.soc-cgif`, a label around a hidden file input, accept gif/webp only) picks a saved GIF from the phone (added 2026-12-10): Android Chrome flattens any COPIED image to a still PNG on the clipboard, so paste never keeps animation there; a picked file does. A pasted PNG shows a toast pointing to the button. `imgFrom()` prefers image/gif when the clipboard offers several types. Paste / drop / beforeinput handlers turn text into plain text and pictures into
   an attachment (`takeImage()`, preview with ✕). GIF / WebP / PNG only, ≤ 700 KB (`MEDIA_MAX`); JPEG refused so it doesn't
   become photo sharing. Stored in `users/{owner}/workouts/{wid}/media/{commentId}` {by, type, b64} (written first), the
   comment gets `media: true` (text may then be empty). Rules + tests cover it. Feed loads each picture once (`mediaFor()`,
