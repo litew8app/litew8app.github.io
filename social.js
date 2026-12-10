@@ -672,7 +672,8 @@
       });
       const best = Math.max(...sets.map(x => e1(x.w, x.r)));
       let name = it.ex, mus = {}; try { if (typeof exName === "function") name = exName(it.ex); mus = exMap()[it.ex] || {}; } catch (e) {}
-      return { ex: it.ex, name, p: mus.p || [], s: mus.s || [], sets, pr: before > 0 && best > before };
+      const asst = typeof isAssist === "function" && isAssist(it.ex); // assisted machine: a higher number isn't a PR
+      return { ex: it.ex, name, p: mus.p || [], s: mus.s || [], sets, pr: !asst && before > 0 && best > before };
     }).filter(Boolean);
     return { date: w.date, created: w.created || 0, name: w.name || "", units, items };
   }

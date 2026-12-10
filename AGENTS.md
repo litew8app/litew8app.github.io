@@ -65,8 +65,16 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 - Backup button (top right) exports one JSON file with everything, photos included, and imports it back
   (import replaces all data). This is how data moves from the web version into the Android app later.
 - The repo is public: never commit personal data, backups or photos.
-- Coach (in `index.html`): double progression per exercise. `exSet()` = rep range + weight jump (defaults 8–12,
-  +5 lb upper / +10 lb lower), editable per exercise from the exercise history sheet. `coachFor()` = target,
+- Coach (in `index.html`): double progression per exercise. `exSet()` = rep range + weight jump + style, editable per
+  exercise from the exercise history sheet (your settings win). Defaults (2026-12-10) come from `PROG` (id → [min, max,
+  style, jump lb, jump kg]), built from Shane's reviewed research table (Claude Sheet "LITEW8 coach: progression by
+  exercise": 66 fine groups, RP Strength guides, Jeff Nippard, Built With Science, PeerJ 2022 reps-vs-load study). Custom
+  exercises: `progGuess()` from the name. Styles: w = add weight at top of range; r = wide range, build reps; b = bodyweight
+  reps then add load (kind "load"); a = assisted machine, LOWER assist is progress (`isAssist()`: setMark flips, no PR/REP,
+  no feed PR, intensity 0.7, summary shows "−X assist", stall check uses reps − assist); t = timed, seconds in the reps box,
+  +5 s steps, then add load. Jump check on every weighted lift: at the top of the range, Epley from last time's best working
+  set predicts reps at the next weight; below the range minimum → kind "build" (keep the weight, build to `need` reps).
+  Change a default by editing `PROG` (and the Sheet, so they stay in step). `coachFor()` = target,
   `setMark()` = PR / REP / ▲ = ▼ per set, `summarize()` = the "Workout done" screen.
 - Exercise order (2026-12-02): `orderCtx()` marks an exercise "after" when something logged earlier in the same workout
   shares a primary muscle (flat after incline). Earlier = `item.at` (time the first set was logged, set by `stampAt()`),

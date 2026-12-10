@@ -709,7 +709,7 @@ function weekRange(off){const s=addDays(monday(new Date()),off*7);return[ymd(s),
 const SCORE_WEEKS=8;
 function setIntensity(ex,s,date,tops){
   const w=+s.w||0;let f;
-  if(!w)f=0.7;
+  if(!w||isAssist(ex))f=0.7;
   else{const from=ymd(addDays(pdate(date),-SCORE_WEEKS*7));let top=w;
     (tops[ex]||[]).forEach(([d,t])=>{if(d>=from&&d<=date&&t>top)top=t});
     const r=w/top;f=r>=0.9?1:r>=0.7?0.8:0.5}
@@ -787,7 +787,7 @@ function workoutPRs(){
   if(prCache.ref===S.workouts&&prCache.len===S.workouts.length)return prCache.map;
   const best={},map={},e1=(w,r)=>w&&r?(r===1?w:w*(1+r/30)):0;
   [...S.workouts].sort((a,b)=>a.date===b.date?(a.created||0)-(b.created||0):(a.date<b.date?-1:1)).forEach(w=>{
-    const top={};(w.items||[]).forEach(it=>{if(isCardio(it.ex))return;(it.sets||[]).forEach(x=>{const e=e1(parseFloat(x.w)||0,parseInt(x.r)||0);if(e>(top[it.ex]||0))top[it.ex]=e})});
+    const top={};(w.items||[]).forEach(it=>{if(isCardio(it.ex)||isAssist(it.ex))return;(it.sets||[]).forEach(x=>{const e=e1(parseFloat(x.w)||0,parseInt(x.r)||0);if(e>(top[it.ex]||0))top[it.ex]=e})});
     let n=0;Object.entries(top).forEach(([ex,e])=>{if(best[ex]>0&&e>best[ex])n++;if(!(best[ex]>=e))best[ex]=e});
     if(n)map[w.id]=n});
   prCache={ref:S.workouts,len:S.workouts.length,map};return map;
@@ -990,10 +990,27 @@ function bestBefore(ex,w){let b=0;S.workouts.forEach(o=>{if(o.id===S.edit?.id||o
    Hit the top of the range on every working set -> add weight and drop to the bottom of the range.
    Otherwise keep the weight and beat last time by a rep. */
 const LOWER_BODY=new Set(["quads","hamstrings","glutes","calves","adductors","lower_back"]);
-function exSet(ex){
-  const c=(S.profile.exSettings||{})[ex]||{};const e=exMap()[ex];const lower=!!(e&&e.p.some(m=>LOWER_BODY.has(m)));const kg=U()==="kg";
-  return{min:c.min||8,max:c.max||12,inc:c.inc||(lower?(kg?5:10):(kg?2.5:5)),custom:!!(c.min||c.max||c.inc)};
+/* Per-exercise progression (2026-12-10), from the researched table Shane reviewed ("LITEW8 coach: progression by
+   exercise" Claude Sheet; RP Strength guides, Jeff Nippard programs, Built With Science, PeerJ 2022). id: [rep min, rep max,
+   style, jump lb, jump kg]. Styles: w = add weight at the top of the range; r = build reps (wide range), weight goes up
+   only when the jump check says you'd still land in the range; b = bodyweight: reps, then add load; a = assisted machine:
+   LESS assistance is progress; t = timed (seconds logged as reps): add time, then load. Your own settings still win. */
+const PROG={bench:[6,10,"w",5,2.5],incbench:[6,10,"w",5,2.5],declbench:[6,10,"w",5,2.5],smithbench:[6,10,"w",5,2.5],smithinc:[6,10,"w",5,2.5],dbbench:[8,12,"w",5,2],incdb:[8,12,"w",5,2],decldb:[8,12,"w",5,2],mchest:[8,15,"w",10,5],hschest:[8,15,"w",10,5],mincchest:[8,15,"w",10,5],hsinc:[8,15,"w",10,5],hsdecl:[8,15,"w",10,5],cablepress:[8,15,"w",10,5],dips:[8,15,"b",10,5],chestdip:[8,15,"b",10,5],assistdip:[8,12,"a",10,5],assistpull:[8,12,"a",10,5],pushup:[10,30,"b",10,5],diamond:[10,30,"b",10,5],benchdip:[10,30,"b",10,5],cablefly:[10,20,"r",5,2.5],pecdeck:[10,20,"r",5,2.5],dbfly:[10,20,"r",5,2.5],incdbfly:[10,20,"r",5,2.5],lhfly:[10,20,"r",5,2.5],hlfly:[10,20,"r",5,2.5],pullover:[10,20,"r",5,2.5],straightarm:[10,20,"r",5,2.5],deadlift:[5,8,"w",10,5],pullup:[6,12,"b",5,2.5],chinup:[6,12,"b",5,2.5],pulldown:[8,15,"w",10,5],cglpd:[8,15,"w",10,5],uglpd:[8,15,"w",10,5],hspull:[8,15,"w",10,5],salpd:[10,15,"r",5,2.5],bbrow:[6,12,"w",5,2.5],pendlay:[6,12,"w",5,2.5],tbar:[6,12,"w",5,2.5],meadows:[6,12,"w",5,2.5],dbrow:[8,12,"w",5,2],csdbrow:[8,12,"w",5,2],sealrow:[8,12,"w",5,2],cablerow:[8,15,"w",10,5],hsrow:[8,15,"w",10,5],hshirow:[8,15,"w",10,5],hslowrow:[8,15,"w",10,5],mrow:[8,15,"w",10,5],cstbar:[8,15,"w",10,5],sacrow:[10,15,"r",5,2.5],invrow:[8,20,"b",10,5],facepull:[12,25,"r",5,2.5],reardelt:[12,25,"r",5,2.5],revpec:[12,25,"r",5,2.5],cablerear:[12,25,"r",5,2.5],shrug:[8,15,"w",10,5],smithshrug:[8,15,"w",10,5],dbshrug:[12,20,"r",5,2.5],mshrug:[12,20,"r",5,2.5],ohp:[6,10,"w",5,2.5],smithohp:[6,10,"w",5,2.5],landmine:[8,12,"w",5,2.5],dbpress:[8,12,"w",5,2],arnold:[8,12,"w",5,2],mshoulder:[8,12,"w",5,2],lateral:[12,25,"r",5,2],cablelat:[12,25,"r",5,2],mlat:[12,25,"r",5,2],frontraise:[10,15,"r",5,2],uprow:[10,15,"r",5,2.5],smithuprow:[10,15,"r",5,2.5],cableuprow:[10,15,"r",5,2.5],bbcurl:[6,12,"w",5,2.5],ezcurl:[6,12,"w",5,2.5],preacher:[6,12,"w",5,2.5],dbcurl:[8,15,"r",5,2],hammer:[8,15,"r",5,2],inccurl:[8,15,"r",5,2],conccurl:[8,15,"r",5,2],spider:[8,15,"r",5,2],cablecurl:[10,20,"r",5,2.5],bayesian:[10,20,"r",5,2.5],ropehammer:[10,20,"r",5,2.5],mpreacher:[10,20,"r",5,2.5],revcurl:[10,15,"r",5,2.5],pushdown:[12,25,"r",5,2.5],ropepush:[12,25,"r",5,2.5],revpush:[12,25,"r",5,2.5],ohext:[10,20,"r",5,2.5],cableohext:[10,20,"r",5,2.5],skull:[8,12,"w",5,2.5],jmpress:[8,12,"w",5,2.5],cgbench:[6,10,"w",5,2.5],mtriext:[8,15,"w",10,5],seateddip:[8,15,"w",10,5],kickback:[12,20,"r",5,2],wristcurl:[12,20,"r",2.5,1],revwrist:[12,20,"r",2.5,1],farmer:[20,60,"t",10,5],deadhang:[20,60,"t",10,5],squat:[6,10,"w",10,5],fsquat:[6,10,"w",10,5],smithsquat:[6,10,"w",10,5],hack:[8,12,"w",10,5],pendsquat:[8,12,"w",10,5],beltsquat:[8,12,"w",10,5],revhack:[8,12,"w",10,5],legpress:[10,20,"w",10,5],sllegpress:[10,15,"w",10,5],bss:[8,12,"r",5,2],ffess:[8,12,"r",5,2],splitsquat:[8,12,"r",5,2],lunge:[10,20,"r",5,2],revlunge:[10,20,"r",5,2],stepup:[10,20,"r",5,2],goblet:[10,20,"r",5,2],legext:[12,20,"r",10,5],legcurl:[8,15,"w",10,5],seatedcurl:[8,15,"w",10,5],lyingcurl:[8,15,"w",10,5],standcurl:[10,20,"r",5,2.5],nordic:[5,12,"b",5,2.5],ghr:[5,12,"b",5,2.5],sissy:[5,12,"b",5,2.5],rdl:[6,10,"w",10,5],goodmorning:[6,10,"w",10,5],dbrdl:[8,12,"w",5,2],slrdl:[8,12,"r",5,2],hipthrust:[8,15,"w",10,5],smithhip:[8,15,"w",10,5],mhipthrust:[8,15,"w",10,5],bridge:[12,25,"b",10,5],abductor:[12,20,"r",10,5],adductor:[12,20,"r",10,5],kickglute:[12,20,"r",5,2.5],pullthru:[12,20,"r",5,2.5],backext:[10,20,"b",10,5],revhyper:[10,20,"b",10,5],calfstand:[10,20,"w",10,5],lpcalf:[10,20,"w",10,5],smithcalf:[10,20,"w",10,5],donkey:[10,20,"w",10,5],calfseat:[12,25,"r",10,5],slcalf:[10,25,"b",5,2],cablecrunch:[10,20,"r",5,2.5],abmachine:[10,20,"r",5,2.5],declcrunch:[10,20,"r",5,2.5],declsitup:[10,20,"r",5,2.5],crunch:[15,30,"b",5,2.5],bicycle:[15,30,"b",5,2.5],hlr:[8,20,"b",5,2.5],hkr:[8,20,"b",5,2.5],captain:[8,20,"b",5,2.5],legraise:[8,20,"b",5,2.5],abwheel:[6,15,"b",5,2.5],deadbug:[6,15,"b",5,2.5],pallof:[10,15,"r",5,2.5],woodchop:[10,15,"r",5,2.5],twist:[10,15,"r",5,2.5],plank:[20,60,"t",10,5],sideplank:[20,60,"t",10,5]};
+/* custom exercises: a best guess from the name and muscles */
+function progGuess(ex){
+  const e=exMap()[ex]||{},n=String(e.name||ex).toLowerCase(),lower=!!(e.p&&e.p.some(m=>LOWER_BODY.has(m)));
+  if(/assist/.test(n))return[8,12,"a",10,5];
+  if(/plank|hold|hang\b|carry|wall sit|l-sit/.test(n))return[20,60,"t",10,5];
+  if(/raise|fly|flye|curl|extension|pushdown|push-down|kickback|crunch|shrug|pullover|face ?pull|calf|abduct|adduct|rear delt|lateral|wrist|pec deck|y-raise/.test(n))return[10,20,"r",5,2.5];
+  if(/machine|cable|hammer strength|smith|leg press|selectorized/.test(n))return[8,15,"w",10,5];
+  if(/dumbbell|\bdb\b/.test(n))return[8,12,"w",5,2];
+  return lower?[6,10,"w",10,5]:[8,12,"w",5,2.5];
 }
+function exSet(ex){
+  const c=(S.profile.exSettings||{})[ex]||{};const p=PROG[ex]||progGuess(ex);const kg=U()==="kg";
+  return{min:c.min||p[0],max:c.max||p[1],inc:c.inc||(kg?p[4]:p[3]),style:p[2],custom:!!(c.min||c.max||c.inc)};
+}
+const isAssist=ex=>{try{return exSet(ex).style==="a"}catch(e){return false}};
 /* Exercise order. An exercise counts as "after" when something done earlier in the same workout shares one of its
    main (primary) muscles, e.g. flat bench after incline. "Earlier" uses the time each exercise's first set was logged
    (item.at), falling back to list order for workouts logged before that existed. Only exercises with logged sets count. */
@@ -1021,20 +1038,39 @@ function coachFor(ex,w,idx){
   /* compare like with like: fresh vs. fresh, after-same-muscle vs. after-same-muscle; else fall back to the latest */
   const same=all.filter(x=>x.after===ctx.after);const matched=same.length>0;const ss=matched?same:all;
   const adj=!matched&&ctx.after; /* only have fresh history but today it's done second: don't count lower numbers against it */
-  const last=ss[0];const top=Math.max(...last.sets.map(s=>s.w||0));
-  const work=last.sets.filter(s=>(s.w||0)===top);
-  let kind,targets;
-  if(top>0&&work.length&&work.every(s=>s.r>=c.max)){const nw=Math.round((top+c.inc)*100)/100;kind="up";targets=last.sets.map(()=>({w:nw,r:c.min}))}
-  else{kind="reps";targets=last.sets.map(s=>({w:s.w,r:Math.min((s.r||0)+1,Math.max(c.max,s.r||0))}))}
-  const sc=x=>x.e>0?x.e:x.sets.reduce((a,t)=>a+(t.r||0),0); /* bodyweight lifts: total reps */
+  const last=ss[0];const st=c.style,asst=st==="a";
+  const ws=last.sets.map(s=>s.w||0),top=asst?Math.min(...ws):Math.max(...ws);
+  const work=last.sets.filter(s=>(s.w||0)===top),atTop=work.length&&work.every(s=>s.r>=c.max);
+  const rnd=x=>Math.round(x*100)/100,step=st==="t"?5:1;
+  let kind,targets,nw=null,need=null;
+  const moreReps=(cap)=>last.sets.map(s=>({w:s.w,r:Math.min((s.r||0)+step,Math.max(cap,s.r||0))}));
+  if(asst){
+    if(top>0&&atTop){nw=rnd(Math.max(0,top-c.inc));kind="up";targets=last.sets.map(()=>({w:nw,r:c.min}))}
+    else{kind="reps";targets=moreReps(c.max)}
+  }else if(top>0&&atTop){
+    nw=rnd(top+c.inc);
+    /* jump check: from last time's best working set, how many reps would the next weight allow? (Epley) */
+    const e=Math.max(...work.map(s=>e1rm(top,s.r))),pred=30*(e/nw-1);
+    if(st==="t"||pred>=c.min-0.5){kind="up";targets=last.sets.map(()=>({w:nw,r:c.min}))}
+    else{kind="build";need=Math.ceil(30*(nw*(1+c.min/30)/top-1));targets=moreReps(need)}
+  }else if(top===0&&work.length&&atTop&&(st==="b"||st==="t")){
+    nw=c.inc;kind="load";targets=last.sets.map(()=>({w:nw,r:c.min}))
+  }else{kind="reps";targets=moreReps(c.max)}
+  const sc=x=>asst?x.sets.reduce((a,t)=>a+(t.r||0),0)-Math.min(...x.sets.map(t=>t.w||0)) /* assisted: more reps or less assist */
+    :x.e>0?x.e:x.sets.reduce((a,t)=>a+(t.r||0),0); /* bodyweight lifts: total reps */
   const stall=matched&&ss.length>=4&&Math.max(sc(ss[0]),sc(ss[1]),sc(ss[2]))<=sc(ss[3])*1.005;
-  return{kind,c,targets,stall,last,ctx,matched,adj};
+  return{kind,c,targets,stall,last,ctx,matched,adj,nw,need};
 }
 const tgtAt=(co,j)=>co.targets.length?co.targets[Math.min(j,co.targets.length-1)]:null;
 function repBestAt(ex,wt,w){let b=null;S.workouts.forEach(o=>{if(o.id===S.edit?.id||o.date>w.date)return;(o.items||[]).forEach(it=>{if(it.ex===ex)(it.sets||[]).forEach(s=>{if(s&&s.r>0&&(s.w||0)===wt)b=Math.max(b||0,s.r)})})});return b}
 /* how a set compares: "pr" (best est. 1RM ever), "rep" (most reps ever at this weight), "up", "same", "down", or "" */
 function setMark(ex,s,j,co,best,w){
   const sw=num(s.w)||0,sr=parseInt(s.r)||0;if(!sr)return"";
+  if(co.c&&co.c.style==="a"){ /* assisted machine: less assistance (a lower number) is better; no PR/REP chips */
+    const l=co.last?co.last.sets[Math.min(j,co.last.sets.length-1)]:null;if(!l)return"";const lw=l.w||0;
+    if(sw<lw&&sr>=co.c.min)return"up";if(sw>lw)return co.adj?"":"down";
+    return sr>l.r?"up":sr<l.r?(co.adj?"":"down"):"same";
+  }
   if(best>0&&e1rm(sw,sr)>best)return"pr";
   const rb=repBestAt(ex,sw,w);if(rb!=null&&sr>rb)return"rep";
   const l=co.last?co.last.sets[Math.min(j,co.last.sets.length-1)]:null;if(!l)return"";
@@ -1056,18 +1092,26 @@ function refreshMarks(i){
 }
 function coachHTML(it,i,co){
   const c=co.c;
-  if(co.kind==="new")return `<div class="coach"><span class="ci">${TGT_ICON}</span><span>First time logged. Pick a weight you can do <b>${c.min}–${c.max}</b> reps with.</span></div>`;
-  const t=co.targets;
-  const head=co.kind==="up"?"Target · add weight":"Target";
+  const sec=c.style==="t";
+  if(co.kind==="new")return `<div class="coach"><span class="ci">${TGT_ICON}</span><span>First time logged. ${
+    c.style==="a"?`Pick an assist where you can do <b>${c.min}–${c.max}</b> reps.`
+    :sec?`Hold for <b>${c.min}–${c.max}</b> seconds (type the seconds in the reps box).`
+    :c.style==="b"?`Start with bodyweight and aim for <b>${c.min}–${c.max}</b> reps.`
+    :`Pick a weight you can do <b>${c.min}–${c.max}</b> reps with.`}</span></div>`;
+  const t=co.targets,sx=r=>sec?`${r} s`:r;
+  const head=co.kind==="up"?(c.style==="a"?"Target · less assistance":"Target · add weight"):co.kind==="load"?"Target · add weight":co.kind==="build"?"Target · build reps first":"Target";
   const line=co.kind==="up"
-    ?`<span class="num">${fmtW(t[0].w)} × ${c.min}</span>. You hit ${c.max}+ on every set last time.`
-    :`<span class="num">${t.map(x=>`${fmtW(x.w)}×${x.r}`).join(", ")}</span>`;
+    ?`<span class="num">${fmtW(t[0].w)} × ${sx(c.min)}</span>. You hit ${sx(c.max)}+ on every set last time.`
+    :co.kind==="load"
+    ?`<span class="num">+${fmtW(t[0].w)} ${U()} × ${sx(c.min)}</span>. You did ${sx(c.max)}+ with bodyweight on every set last time.`
+    :`<span class="num">${t.map(x=>`${fmtW(x.w)}×${sx(x.r)}`).join(", ")}</span>`;
   const by=co.ctx&&co.ctx.by?esc(exName(co.ctx.by)):"";
-  const note=co.adj?`Last time you did this first. Today it's after ${by}, so lower numbers are expected and won't count as a drop.`
+  const note=co.kind==="build"?`Jumping to ${fmtW(co.nw)} would cost too many reps on this lift. Build to about ${co.need} reps first, then move up.`
+    :co.adj?`Last time you did this first. Today it's after ${by}, so lower numbers are expected and won't count as a drop.`
     :co.ctx&&co.ctx.after?`After ${by} today, so it's compared with past sessions done in that order.`
     :!co.matched&&co.last&&co.last.after?`Last time you did this after ${esc(exName(co.last.by))}. You're fresh today.`:"";
   const empty=it.sets.some((s,j)=>{const t=tgtAt(co,j);return s.r===""||s.r==null||((s.w===""||s.w==null)&&t&&!isBW(t.w))});
-  return `<div class="coach ${co.kind==="up"?"go":""}"><span class="ci">${TGT_ICON}</span><span class="ct"><span class="ch"><b>${head}</b>${empty?`<button class="fillpill" data-act="filltgt" data-i="${i}" aria-label="Fill target">Fill</button>`:""}</span><span>${line}</span>${note?`<small class="muted">${note}</small>`:""}</span></div>
+  return `<div class="coach ${co.kind==="up"||co.kind==="load"?"go":""}"><span class="ci">${TGT_ICON}</span><span class="ct"><span class="ch"><b>${head}</b>${empty?`<button class="fillpill" data-act="filltgt" data-i="${i}" aria-label="Fill target">Fill</button>`:""}</span><span>${line}</span>${note?`<small class="muted">${note}</small>`:""}</span></div>
   ${co.stall?`<div class="coach warn"><span class="ci">⚠️</span><span>No progress in 3 sessions done in this order. Try a lighter week (about −10%), a different rep range, or a new variation.</span></div>`:""}`;
 }
 function cardioItemHTML(it,i,w){
@@ -1136,6 +1180,11 @@ function summarize(e){
       if(m==="pr"||m==="rep"||m==="up"){r.up++;up++}else if(m==="down"){r.down++;dn++}else r.same++});
     const done=sets.filter(x=>x.r>0);r.sets+=done.length;const v=done.reduce((a,x)=>a+x.w*x.r,0);r.vol+=v;
     const bestNow=Math.max(...done.map(x=>e1rm(x.w,x.r)));
+    if(co.c.style==="a"){ /* assisted: less assist is better; delta = reps at the same assist */
+      const aNow=Math.min(...done.map(x=>x.w)),aLast=co.last?Math.min(...co.last.sets.map(x=>x.w||0)):0;
+      const rN=done.reduce((a,x)=>a+x.r,0),rL=co.last?co.last.sets.reduce((a,x)=>a+(x.r||0),0):0;
+      r.ex.push({ex:it.ex,txt:done.map(x=>`${fmtW(x.w)}×${x.r}`).join(", "),delta:co.last&&rL?(rN/rL-1)*100:null,up,dn,jump:co.last&&aNow<aLast?aLast-aNow:0,ast:true});return;
+    }
     const delta=co.last&&co.last.e>0?(bestNow/co.last.e-1)*100:null;
     const topNow=Math.max(...done.map(x=>x.w)),lastTop=co.last?Math.max(...co.last.sets.map(x=>x.w||0)):0;
     r.ex.push({ex:it.ex,txt:done.map(x=>`${fmtW(x.w)}×${x.r}`).join(", "),delta,up,dn,jump:co.last&&topNow>lastTop?topNow-lastTop:0});
@@ -1153,7 +1202,7 @@ function sheetSummary(){
   <div class="statline"><div><span>Sets</span><b>${r.sets}</b></div><div><span>Volume ${U()}</span><b>${r.vol>=10000?Math.round(r.vol/1000)+"k":Math.round(r.vol).toLocaleString()}</b></div><div><span>vs last ${esc(r.name)}</span><b style="color:${r.volDelta==null?"var(--muted)":r.volDelta>=0?"var(--good)":"var(--warn)"}">${r.volDelta==null?"–":pct(r.volDelta)}</b></div></div>
   <div class="card"><div class="eyebrow" style="margin-bottom:4px">Sets vs last time</div><div class="row" style="gap:16px;font-size:15px"><span class="mk up">▲ ${r.up} beat</span><span class="mk same">= ${r.same} matched</span><span class="mk down">▼ ${r.down} below</span></div></div>
   ${r.prs.length||r.reps.length?`<div class="card stack" style="gap:6px"><div class="eyebrow">Records</div>${r.prs.map(x=>`<div class="row"><span class="chip pr">PR</span>${esc(exName(x))}: best estimated 1-rep max</div>`).join("")}${r.reps.filter(x=>!r.prs.includes(x)).map(x=>`<div class="row"><span class="chip pr">REP</span>${esc(exName(x))}: most reps at that weight</div>`).join("")}</div>`:""}
-  <div class="card"><div class="eyebrow" style="margin-bottom:2px">Exercises</div>${r.ex.map(x=>`<div class="sumrow"><div class="stack" style="gap:2px;min-width:0"><strong>${esc(exName(x.ex))}</strong><span class="num muted" style="font-size:12px">${x.txt}</span></div>${x.jump?`<span class="num" style="white-space:nowrap;color:var(--good)">+${fmtN(x.jump)} ${U()} ↑</span>`:`<span class="num" style="white-space:nowrap;color:${x.delta==null?"var(--muted)":x.delta>0.5?"var(--good)":x.delta<-0.5?"var(--warn)":"var(--muted)"}">${x.delta==null?"new":`${x.delta>0?"+":""}${x.delta.toFixed(1)}%`}</span>`}</div>`).join("")}
+  <div class="card"><div class="eyebrow" style="margin-bottom:2px">Exercises</div>${r.ex.map(x=>`<div class="sumrow"><div class="stack" style="gap:2px;min-width:0"><strong>${esc(exName(x.ex))}</strong><span class="num muted" style="font-size:12px">${x.txt}</span></div>${x.jump?`<span class="num" style="white-space:nowrap;color:var(--good)">${x.ast?"−":"+"}${fmtN(x.jump)} ${x.ast?"assist":U()} ↑</span>`:`<span class="num" style="white-space:nowrap;color:${x.delta==null?"var(--muted)":x.delta>0.5?"var(--good)":x.delta<-0.5?"var(--warn)":"var(--muted)"}">${x.delta==null?"new":`${x.delta>0?"+":""}${x.delta.toFixed(1)}%`}</span>`}</div>`).join("")}
   <div class="muted" style="font-size:12px;margin-top:6px">% = change in your best set's estimated 1-rep max vs last time. ↑ = you moved up in weight.</div></div>
   <div class="card stack"><div class="eyebrow">Share card</div><div class="cardprev" id="cardprev">${S.edit.cardUrl?`<img src="${S.edit.cardUrl}" alt="Workout summary card">`:"Making your card…"}</div>
   <button class="btn" data-act="sharecard" id="sharecard" ${S.edit.card?"":"disabled"}>Share</button>
@@ -1200,7 +1249,7 @@ async function makeCard(r){
   const list=r.ex.slice(0,r.ex.length>room?room-1:room);
   list.forEach(it=>{
     x.font="700 34px Figtree";x.fillStyle=C.fg;
-    const right=it.jump?`+${fmtN(it.jump)} ${U()} ↑`:it.delta==null?"new":`${it.delta>0?"+":""}${it.delta.toFixed(1)}%`;
+    const right=it.jump?`${it.ast?"−":"+"}${fmtN(it.jump)} ${it.ast?"assist":U()} ↑`:it.delta==null?"new":`${it.delta>0?"+":""}${it.delta.toFixed(1)}%`;
     const rc=it.jump?C.good:it.delta==null?C.mut:it.delta>0.5?C.good:it.delta<-0.5?C.warn:C.mut;
     x.font="600 32px 'IBM Plex Mono'";const rw=x.measureText(right).width;x.fillStyle=rc;x.textAlign="right";x.fillText(right,W-P,y);x.textAlign="left";
     x.font="700 34px Figtree";x.fillStyle=C.fg;x.fillText(fitText(x,exName(it.ex),W-2*P-rw-30),P,y);
@@ -1415,7 +1464,7 @@ async function makeRoutineDoc(r){
     x.font="600 24px 'IBM Plex Mono'";x.fillStyle=C.mut;x.fillText(String(n+1).padStart(2,"0"),tx,ty-30);
     x.font="700 36px Figtree";x.fillStyle=C.ink;const nl=wrapText(x,e.name,tmax).slice(0,2);nl.forEach((l,k)=>x.fillText(fitText(x,l,tmax),tx,ty+k*42));ty+=nl.length*42+8;
     if(e.cardio){x.font="600 28px Figtree";x.fillStyle=C.acc;x.fillText("Cardio",tx,ty)}
-    else{const cs=exSet(it.ex);x.font="600 30px 'IBM Plex Mono'";x.fillStyle=C.acc;x.fillText(`${it.sets} × ${cs.min}–${cs.max} reps`,tx,ty)}
+    else{const cs=exSet(it.ex);x.font="600 30px 'IBM Plex Mono'";x.fillStyle=C.acc;x.fillText(`${it.sets} × ${cs.min}–${cs.max}${cs.style==="t"?" s":" reps"}`,tx,ty)}
     ty+=40;x.font="500 24px Figtree";x.fillStyle=C.mut;
     x.fillText(fitText(x,(e.p||[]).map(m=>MUSCLES[m]).join(", ")+((e.s||[]).length?" · also "+(e.s||[]).map(m=>MUSCLES[m]).join(", "):""),tmax),tx,ty);
     if(!e.cardio){const ld=lastDone(it.ex);ty+=38;x.font="500 24px 'IBM Plex Mono'";x.fillStyle=ld?C.ink:C.mut;
@@ -1596,8 +1645,13 @@ function sheetHistory(){
   ${exPhotoHTML(ex)}
   <div class="xhero"><span class="xt">${exThumb(ex)}</span><div class="stack" style="gap:4px;min-width:0"><h3>${esc(exName(ex))}</h3>${(()=>{const e=exMap()[ex]||{};return `<div class="muted" style="font-size:13px">${(e.p||[]).map(m=>MUSCLES[m]).join(", ")}${(e.s||[]).length?` · also ${(e.s||[]).map(m=>MUSCLES[m]).join(", ")}`:""}</div>`})()}</div></div>
   ${(()=>{const c=exSet(ex);return `<div class="card stack" style="gap:8px"><div class="eyebrow">Progression</div>
-  <div class="grid3"><label>Reps from<input id="xs-min" data-xs="min" data-ex="${ex}" inputmode="numeric" value="${c.min}"></label><label>Reps to<input id="xs-max" data-xs="max" data-ex="${ex}" inputmode="numeric" value="${c.max}"></label><label>Add (${U()})<input id="xs-inc" data-xs="inc" data-ex="${ex}" inputmode="decimal" value="${c.inc}"></label></div>
-  <div class="muted" style="font-size:12px">Work in this rep range. When you hit the top of it on every set, the coach tells you to add this much weight.</div></div>`})()}
+  <div class="grid3"><label>Reps from<input id="xs-min" data-xs="min" data-ex="${ex}" inputmode="numeric" value="${c.min}"></label><label>Reps to<input id="xs-max" data-xs="max" data-ex="${ex}" inputmode="numeric" value="${c.max}"></label><label>${c.style==="a"?"Less assist":c.style==="b"||c.style==="t"?"Then add":"Add"} (${U()})<input id="xs-inc" data-xs="inc" data-ex="${ex}" inputmode="decimal" value="${c.inc}"></label></div>
+  <div class="muted" style="font-size:12px">${{
+    w:"Work in this rep range. When you hit the top of it on every set, the coach tells you to add this much weight.",
+    r:"Build reps in this range. When you hit the top on every set, the coach checks the next weight first: if it would cost too many reps, it has you build a few more reps before moving up.",
+    b:"Bodyweight first: build to the top of the range on every set, then the coach has you add this much weight.",
+    a:"Assisted machine: less assistance is progress. Hit the top of the range on every set and the coach lowers the assist by this much.",
+    t:"Timed: type the seconds in the reps box. Reach the top on every set, then the coach has you add this much weight."}[c.style]||""}${c.custom?" These are your own settings.":" Default for this exercise, from coaching research. Change it if you like."}</div></div>`})()}
   ${best?`<div class="statline" style="grid-template-columns:1fr 1fr"><div><span>Best set</span><b>${fmtW(best.top.w)}×${best.top.r}</b></div><div><span>Est. 1-rep max</span><b>${Math.round(best.e)} <small class="muted" style="font-size:12px">${U()}</small></b></div></div>
   <div class="card stack"><div class="eyebrow">Estimated 1RM by session</div>${lineChart(pts,U())}</div>
   <div class="list">${rows.map(r=>`<div class="card" style="padding:10px 12px"><div class="row between"><span class="num muted" style="font-size:12px">${fmtD(r.d)}</span><span class="num" style="font-size:12px">e1RM ${Math.round(r.e)}</span></div><div class="num">${r.ss.map(s=>`${fmtW(s.w)}×${s.r}`).join("  ")}</div></div>`).join("")}</div>`
@@ -1606,7 +1660,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-10.4";
+const APP_VERSION="2026-12-10.5";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
