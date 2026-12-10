@@ -263,6 +263,45 @@ td{padding:8px 6px;border-bottom:1px solid var(--line);font-family:var(--f-num);
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600}
 @media (max-width:380px){.bar{grid-template-columns:80px 1fr 34px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- Roomy layout (2026-12-10, Shane: "feels cramped", modelled on X's feed) ----------
+   Phones only. Top-level boxes become full-width rows split by one hairline (no side borders, rounding or gaps),
+   so content uses the whole width. Bigger screens keep the boxed look. Spacing is on the rows, not between them. */
+@media (max-width:640px){
+  .wrap{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+  .top{padding-block:6px}
+  .top .icon-btn{width:36px;height:36px;background:none;border:0;box-shadow:none;border-radius:50%}
+  .top .icon-btn:active{background:var(--raise)}
+  h2{font-size:20px}
+  section.view,.sh-b>.inner,.soc-feed{gap:0!important}
+  section.view{padding-top:0}
+  .sh-b{padding-top:0}
+  section.view>*,.sh-b>.inner>*,.soc-feed>*{margin-block:10px}
+  section.view>:first-child,.sh-b>.inner>:first-child,.soc-feed>:first-child{margin-top:12px}
+  /* the rows */
+  section.view>.card,.sh-b>.inner>.card,.soc-feed>.card,.list>.card,
+  section.view>.notice,.sh-b>.inner>.notice,.soc-feed>.notice,
+  .sh-b>.inner>.ex,.list>.ex,.list>.wk,section.view>.statline,section.view>.empty{
+    margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));border-radius:0;border-width:0 0 1px;box-shadow:none;
+    padding-inline:max(16px,env(safe-area-inset-left,0px));padding-block:14px}
+  :is(section.view,.sh-b>.inner,.soc-feed)>:is(.card,.notice,.ex,.statline,.empty,.list){margin-block:0}
+  /* a row directly under a heading or other plain content gets a top hairline too */
+  :is(section.view,.sh-b>.inner,.soc-feed)>:not(.card,.notice,.ex,.statline,.empty,.list)+:is(.card,.notice,.ex,.statline,.empty),
+  :is(section.view,.sh-b>.inner,.soc-feed)>:not(.card,.notice,.ex,.statline,.empty,.list)+.list>:first-child,
+  :is(section.view,.sh-b>.inner,.soc-feed)>:first-child:is(.card,.notice,.ex,.statline,.empty){border-top-width:1px}
+  .list{gap:0}
+  .list>.wk{background:none;border-style:solid;border-color:var(--line)}
+  .list>.wk:active{background:var(--surface)}
+  .notice{border-color:var(--line);border-style:solid}
+  .empty{border-style:solid;border-color:var(--line)}
+  .statline{gap:0;background:none}
+  .statline div{background:none;border-right:1px solid var(--line)}
+  .statline div:last-child{border-right:0}
+  .sh-h{padding-block:8px;background:var(--frost,var(--surface))}
+  .sh-h h2{font-size:18px}
+  .tabs button{padding:5px 2px 6px;gap:1px;font-size:10px}
+  .tabs button svg{padding:3px 12px}
+}
 </style>
 
 <div class="wrap">
@@ -1567,7 +1606,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-10.3";
+const APP_VERSION="2026-12-10.4";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}

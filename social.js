@@ -1059,7 +1059,7 @@
           <button class="btn quiet" data-s="signout">Sign out</button>`;
       case "account": {
         const p = st.profile, tabs = "";
-        return `${note}${tabs}<div class="card soc-me"><button class="soc-name soc-who" data-s="prof" data-u="${h(st.user.uid)}" aria-label="My profile">${avatar(st.user.uid, p.name, 48)}</button><div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700">${h(p.name)}</div>
+        return `${note}${tabs}<div class="card soc-me"><button class="soc-name soc-who" style="width:auto;flex:none" data-s="prof" data-u="${h(st.user.uid)}" aria-label="My profile">${avatar(st.user.uid, p.name, 48)}</button><div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700">${h(p.name)}</div>
             <div class="soc-user" style="font-size:15px">@${h(p.username)}</div></div>
             <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn quiet sm" data-s="prof" data-u="${h(st.user.uid)}">My profile</button><button class="btn quiet sm" data-s="copy" data-v="@${h(p.username)}">Copy</button></span></div>${friendsBlock()}`;
 
@@ -1490,11 +1490,13 @@
     const cards = st.feed.map(w => {
       if (w.kind === "ch") {
         const c = w.c, r = c.result || {};
-        return `<div class="card stack soc-post" style="gap:6px;border-color:var(--accent)">
-          <div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(c.to)}" data-n="${h(c.toName || "")}" data-un="${h(c.toUser || "")}">${avatar(c.to, c.toName, 40)}<span class="soc-whot">🏆 <b>${h(w.who.self ? "You" : c.toName)}</b> beat ${h(c.from === st.user.uid ? "your" : c.fromName + "'s")} challenge</span></button>
-            <span class="muted num" style="font-size:12px">${h(relDay(w.date))}</span></div>
-          <div style="font-size:15px;font-weight:600">${h(chDesc(c).replace(/^Beat your best/, w.who.self ? "Beat your best" : "Beat their best"))}</div>
-          <div class="soc-you" style="font-size:13px">${h(r.d ? r.d + " " + r.du : r.n ? r.n + " workouts" : fmtSet(r, r.units))}</div></div>`;
+        const pa = `data-s="prof" data-u="${h(c.to)}" data-n="${h(c.toName || "")}" data-un="${h(c.toUser || "")}"`;
+        return `<div class="card soc-post xp">
+          <button class="soc-name xp-av" ${pa} aria-label="${h(c.toName || "")}">${avatar(c.to, c.toName, 40)}</button>
+          <div class="xp-b">
+            <div class="xp-h"><span>🏆 <button class="soc-name" ${pa}><b>${h(w.who.self ? "You" : c.toName)}</b></button> beat ${h(c.from === st.user.uid ? "your" : c.fromName + "'s")} challenge</span><span class="muted xp-t">· ${h(relDay(w.date))}</span></div>
+            <div style="font-size:15px;font-weight:600">${h(chDesc(c).replace(/^Beat your best/, w.who.self ? "Beat your best" : "Beat their best"))}</div>
+            <div class="soc-you" style="font-size:14px">${h(r.d ? r.d + " " + r.du : r.n ? r.n + " workouts" : fmtSet(r, r.units))}</div></div></div>`;
       }
       const mine = (w.reacts || []).find(r => r.uid === st.user.uid);
       const tally = {}; (w.reacts || []).forEach(r => { if (r.emoji) tally[r.emoji] = (tally[r.emoji] || 0) + 1; });
@@ -1503,21 +1505,21 @@
       const who = (w.reacts || []).map(r => r.name).filter(Boolean);
       const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
       const prs = (w.items || []).filter(it => it.pr).length;
-      return `<div class="card stack soc-post" style="gap:10px" data-post="${h(w.who.uid + "/" + w.id)}">
-        <div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(w.who.uid)}">${avatar(w.who.uid, w.who.name, 40)}<span class="soc-whot"><b>${h(w.who.self ? "You" : w.who.name)}</b> <span class="muted">@${h(w.who.username)}</span></span></button>
-          <span class="muted num" style="font-size:12px">${h(relDay(w.date))}</span></div>
-        <div class="muted" style="font-size:13px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
-        <div class="stack" style="gap:0">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
+      return `<div class="card soc-post xp" data-post="${h(w.who.uid + "/" + w.id)}">
+        <button class="soc-name xp-av" data-s="prof" data-u="${h(w.who.uid)}" aria-label="${h(w.who.name || "")}">${avatar(w.who.uid, w.who.name, 40)}</button>
+        <div class="xp-b">
+        <div class="xp-h"><button class="soc-name" data-s="prof" data-u="${h(w.who.uid)}"><b>${h(w.who.self ? "You" : w.who.name)}</b></button><span class="muted xp-t">@${h(w.who.username)} · ${h(relDay(w.date))}</span></div>
+        <div class="muted" style="font-size:14px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
+        <div class="xp-exs">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
           <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>
-        <div class="row" style="gap:6px">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${h(e)}" ${w.who.self ? "disabled" : ""}>${h(e)}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}${w.who.self ? "" : `<button class="soc-react more" data-s="reactpick" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" aria-label="More reactions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="13" r="8"/><path d="M8 15.5c1.6 1.6 4.4 1.6 6 0M8.5 11h.01M13.5 11h.01M19 2v6M16 5h6"/></svg></button>`}
+        <div class="row xp-acts">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${h(e)}" ${w.who.self ? "disabled" : ""}>${h(e)}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}${w.who.self ? "" : `<button class="soc-react more" data-s="reactpick" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" aria-label="More reactions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="13" r="8"/><path d="M8 15.5c1.6 1.6 4.4 1.6 6 0M8.5 11h.01M13.5 11h.01M19 2v6M16 5h6"/></svg></button>`}
           ${who.length ? `<span class="muted" style="font-size:12px">${h(who.slice(0, 3).join(", "))}${who.length > 3 ? " +" + (who.length - 3) : ""}</span>` : ""}
-          ${w.who.self ? "" : `<button class="txt" style="font-size:13px;margin-left:auto" data-s="copyr" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Copy as routine</button>`}</div>
+          ${w.who.self ? "" : `<button class="txt xp-copy" data-s="copyr" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Copy as routine</button>`}</div>
         ${commentsBlock(w)}
-      </div>`;
+      </div></div>`;
     }).join("");
-    return `${share}<div class="row soc-between"><span class="muted" style="font-size:12px">Last ${FEED_DAYS} days</span>
-      <button class="txt" style="font-size:13px" data-s="refreshfeed">${st.feedBusy ? "Loading…" : "Refresh"}</button></div>
-      ${cards || `<div class="card muted" style="font-size:14px">No shared workouts in the last ${FEED_DAYS} days yet.</div>`}`;
+    return `${share}${cards || `<div class="card muted" style="font-size:14px">No shared workouts in the last ${FEED_DAYS} days yet.</div>`}
+      ${cards ? `<div class="muted xp-end">That's everything from the last ${FEED_DAYS} days.</div>` : ""}`;
   }
   // The bottom "Feed" tab (index.html viewFeed()) asks for this.
   function feedView() {
@@ -1530,12 +1532,13 @@
           <button class="btn" data-s="open">Sign in or create an account</button></div>`;
     else {
       const n = (st.chIn || []).filter(c => c.status === "sent").length;
-      inner = `<div class="seg soc-seg soc-tabs" role="tablist">
-          <button data-s="ftab" data-t="feed" class="${st.ftab !== "ch" ? "on" : ""}">Feed</button>
-          <button data-s="ftab" data-t="ch" class="${st.ftab === "ch" ? "on" : ""}">Challenges${n ? ` <span class="soc-n">${n}</span>` : ""}</button></div>
+      inner = `<div class="xtabs" role="tablist">
+          <button data-s="ftab" data-t="feed" role="tab" class="${st.ftab !== "ch" ? "on" : ""}"><span>Feed</span></button>
+          <button data-s="ftab" data-t="ch" role="tab" class="${st.ftab === "ch" ? "on" : ""}"><span>Challenges${n ? ` <span class="soc-n">${n}</span>` : ""}</span></button>
+          ${st.ftab === "ch" ? "" : `<button class="xtabs-r${st.feedBusy ? " spin" : ""}" data-s="refreshfeed" aria-label="Refresh feed"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>`}</div>
         ${st.ftab === "ch" ? challengesBlock() : feedBlock()}`;
     }
-    return `<h2 style="margin-bottom:4px">Feed</h2><div class="stack soc-feed" style="gap:14px">${inner}</div>`;
+    return `<div class="stack soc-feed" style="gap:14px">${inner}</div>`;
   }
   /* ---------- profiles ----------
      Tap a friend (Friends list or a Feed post) to see their milestones, routines (Import copies one into your
@@ -2122,6 +2125,30 @@
       .soc-feed .soc-ex,#social-sheet .soc-ex{display:flex;flex-direction:column;gap:2px}
       .soc-feed .soc-you,#social-sheet .soc-you{font-size:12px;color:var(--accent)}
       .soc-feed .soc-react{background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:15px;color:var(--fg);transition:background .15s,border-color .15s}
+      .soc-feed .xp{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:10px;align-items:start}
+      .soc-feed .xp-av{line-height:0;border-radius:50%}
+      .soc-feed .xp-b{display:flex;flex-direction:column;gap:6px;min-width:0}
+      .soc-feed .xp-h{display:flex;align-items:baseline;gap:5px;min-width:0;font-size:15px;line-height:1.3}
+      .soc-feed .xp-h>.soc-name{flex:none}
+      .soc-feed .xp-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+      .soc-feed .xp-exs{display:flex;flex-direction:column}
+      .soc-feed .xp-acts{gap:4px;flex-wrap:wrap;margin-left:-6px}
+      .soc-feed .xp-acts .soc-react{background:none;border-color:transparent;padding:4px 8px;font-size:16px}
+      .soc-feed .xp-acts .soc-react .num{color:var(--muted);font-size:13px}
+      .soc-feed .xp-copy{font-size:13px;margin-left:auto;color:var(--muted);font-weight:600}
+      .soc-feed .xp .soc-cmts{border-top:0;padding-top:0}
+      .soc-feed .xp-end{text-align:center;font-size:13px;padding:22px 0 8px}
+      .soc-feed .xtabs{display:flex;align-items:stretch;border-bottom:1px solid var(--line);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-top:0!important}
+      .soc-feed .xtabs>[data-s="ftab"]{flex:1;background:none;border:0;padding:0;color:var(--muted);font:inherit;font-size:15px;font-weight:600;display:flex;justify-content:center}
+      .soc-feed .xtabs>[data-s="ftab"]>span{padding:13px 2px 11px;border-bottom:3px solid transparent;display:inline-flex;align-items:center;gap:6px}
+      .soc-feed .xtabs>[data-s="ftab"].on{color:var(--fg);font-weight:700}
+      .soc-feed .xtabs>[data-s="ftab"].on>span{border-bottom-color:var(--accent)}
+      .soc-feed .xtabs-r{flex:none;width:48px;background:none;border:0;color:var(--muted);display:flex;align-items:center;justify-content:center}
+      .soc-feed .xtabs-r.spin svg{animation:socspin 1s linear infinite}
+      @keyframes socspin{to{transform:rotate(360deg)}}
+      section.view>.soc-feed{margin-top:0!important}
+      .soc-feed>.xtabs+*{border-top-width:0!important}
+      .soc-feed .soc-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--warn);color:#fff;font-size:11px;line-height:18px;text-align:center}
       .soc-feed .soc-react.on{border-color:var(--accent);background:var(--tint,var(--accent-soft));box-shadow:0 0 0 1px var(--accent) inset}
       .soc-feed .soc-react.on .num{color:var(--accent);font-weight:700}
       .soc-feed .soc-post .soc-ex{gap:1px;padding-top:8px}

@@ -180,6 +180,15 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   date input on top (so iOS/Android pickers open). Muscle map sits on the card (no inner box), legend = pills.
   Routine items don't wrap mid-item (`.nw`). Feed: hairline between exercises, stronger reaction "on" state.
   History list shows PR / "N PRs" chips (`workoutPRs()`, one oldest→newest pass, cached per S.workouts).
+- Roomy layout (2026-12-10, Shane: "feels cramped", modelled on X's feed): a "Roomy layout" CSS block at the end of the
+  main <style> in index.html, phones only (max-width 640px). Direct-child boxes of `section.view`, `.sh-b>.inner`,
+  `.soc-feed` and `.list` (`.card`, `.notice`, `.ex`, `.wk`, `.statline`, `.empty`) run edge to edge with one hairline
+  between them (no side borders, rounding or gaps; containers get `gap:0`, plain children get 10px margins, a row under
+  plain content gets a top hairline). Slimmer top bar (borderless 36px icons), sheet header and bottom tabs (labels kept,
+  10px). Wider screens keep the boxed look. Feed (social.js): no "Feed" heading; X-style underline tabs
+  Feed | Challenges with a refresh icon (`.xtabs`); posts are `.xp` = 40px photo column + body (`.xp-b`: name, @user · day,
+  then the workout, borderless reaction buttons, comments); "That's everything from the last 30 days" at the end.
+  New boxes inside a view get this automatically; nested boxes (inside a card) keep their normal look.
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
