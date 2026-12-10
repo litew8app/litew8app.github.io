@@ -339,6 +339,20 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   `pushBanner()` shows a "Turn on" banner under the top bar (signed in, push off or iPhone not installed). Gone once
   they turn push on. Each ✕ snoozes it (`PB_SNOOZE`: 3 days, then 7); after the 3rd ✕ it never shows again on that
   phone (localStorage `<prefix>pushbanx2:<uid>` {n, until}). Shane's call 2026-12-08: keep it, but let it give up.
+- Profile photos (2026-12-10, Shane's ask): `avatars/{uid}` {b64 = square JPEG as base64, at}. Picked from Your profile
+  (My profile) or Settings → Account: `makeAvatar()` crops a square (tall photos crop a little above centre), 320px JPEG
+  0.85, stepping down until it fits `AV_MAX` (120,000 base64 chars, same cap in rules). Preview → "Use photo" / Cancel;
+  "Remove" deletes the doc. Readable by ANY member (like a name, so requests and friends-of-friends show a face); only you
+  write yours (rules + test). `avatar(uid, name, size)` draws it (initials on a purple circle when there's none) on feed
+  posts, posted challenges, friends list, friend requests, account cards and profiles. `avatarURL()` caches per phone in
+  localStorage `<prefix>av:<uid>` (shows offline) and checks each person once per app session. This is not "sharing
+  photos with friends" (Ruled out): progress photos still never leave the phone.
+- Friends lists on profiles (2026-12-10, Shane's ask): rules let a person's FRIENDS read `users/{uid}/friends`
+  (test in tests/rules). A friend's profile shows "Friends (N)" under Milestones (6, then "Show all"), with a "Friend"
+  tag on people you're also friends with; your own profile shows your list ("Your friends can see this list").
+  Tapping someone opens their profile; profiles stack (`st.profStack`, Back pops). Someone you're NOT friends with opens a
+  "stranger" profile (`strangerBody()`): photo, name, @username and Add friend / Accept / Request sent. No numbers,
+  routines or friends list until you're friends (the rules block those reads anyway). No switch to hide your list.
 - Sign-in is email + password only: on iPhone, links and Google pop-ups open in regular Safari, which has
   separate storage from the Home Screen app.
 - **Sign-up is open** (no invite codes; Shane's call 2026-12-03). The invite-code version is in git history

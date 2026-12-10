@@ -75,6 +75,17 @@
       const snap = await fb.getDoc(fb.doc(db, "users", uid));
       return snap.exists() ? snap.data() : null;
     },
+    // Profile photo: avatars/{uid} = {b64: small square JPEG as base64, at}. Any member can see it (like a name).
+    async getAvatar(uid) {
+      const { fb, db } = await ready();
+      const snap = await fb.getDoc(fb.doc(db, "avatars", uid));
+      return snap.exists() ? snap.data() : null;
+    },
+    async setAvatar(uid, b64) {
+      const { fb, db } = await ready();
+      const ref = fb.doc(db, "avatars", uid);
+      if (b64) await fb.setDoc(ref, { b64, at: fb.serverTimestamp() }); else await fb.deleteDoc(ref);
+    },
     async usernameTaken(username) {
       const { fb, db } = await ready();
       return (await fb.getDoc(fb.doc(db, "usernames", username))).exists();
@@ -287,6 +298,64 @@
   // (owner tools — the exercise review list — arrive in phase 7)
   const isOwner = () => !!(st.user && OWNERS[channel] && st.user.uid === OWNERS[channel]);
   const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  /* ---------- profile photos (2026-12-10) ----------
+     One small square JPEG per person in avatars/{uid} (~15-30 KB). Shown on profiles, friends lists and feed posts.
+     Cached per phone in localStorage (<prefix>av:<uid>) so they show offline; each person's photo is checked once
+     per app session (1 read). No photo = initials on a purple circle. */
+  const AV_PX = 320, AV_MAX = 120000; // rules allow up to 120,000 base64 characters (~90 KB)
+  const avMem = {}, avAsked = new Set();
+  let avTimer = null;
+  const avKey = uid => (typeof LS_PREFIX !== "undefined" ? LS_PREFIX : "setrep.") + "av:" + uid;
+  function avatarURL(uid) {
+    if (!uid) return null;
+    if (!(uid in avMem)) { try { const c = JSON.parse(localStorage.getItem(avKey(uid)) || "null"); avMem[uid] = c && c.u ? c.u : null; } catch (e) { avMem[uid] = null; } }
+    if (!avAsked.has(uid) && st.user && st.profile && api.getAvatar) {
+      avAsked.add(uid); // once per session, even if it fails (no retry loop with no signal)
+      api.getAvatar(uid).then(d => {
+        const u = d && typeof d.b64 === "string" && d.b64 ? "data:image/jpeg;base64," + d.b64 : null;
+        if (u === avMem[uid]) return;
+        avMem[uid] = u;
+        try { if (u) localStorage.setItem(avKey(uid), JSON.stringify({ u })); else localStorage.removeItem(avKey(uid)); } catch (e) {}
+        clearTimeout(avTimer); avTimer = setTimeout(paint, 60); // many photos arriving at once = one redraw
+      }).catch(() => {});
+    }
+    return avMem[uid];
+  }
+  function setAvatarLocal(uid, u) {
+    avMem[uid] = u; avAsked.add(uid);
+    try { if (u) localStorage.setItem(avKey(uid), JSON.stringify({ u })); else localStorage.removeItem(avKey(uid)); } catch (e) {}
+  }
+  const initials = n => { const w = String(n || "").trim().split(/\s+/).filter(Boolean); return (w.length ? w.slice(0, 2).map(x => Array.from(x)[0]).join("") : "?").toUpperCase(); };
+  function avatar(uid, name, size = 36, src) {
+    const u = src || avatarURL(uid);
+    return `<span class="soc-av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px" aria-hidden="true">${u ? `<img src="${h(u)}" alt="">` : h(initials(name))}</span>`;
+  }
+  // Picked photo -> square JPEG. Tall photos crop a little above centre (faces sit high in a portrait shot).
+  async function makeAvatar(file) {
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch (e) {
+      img = await new Promise((res, rej) => { const i = new Image(), url = URL.createObjectURL(file);
+        i.onload = () => { URL.revokeObjectURL(url); res(i); }; i.onerror = () => { URL.revokeObjectURL(url); rej(new Error("decode")); }; i.src = url; });
+    }
+    const w = img.width, ht = img.height, s = Math.min(w, ht);
+    if (!s) throw new Error("decode");
+    const sx = (w - s) / 2, sy = ht > w ? (ht - s) * 0.3 : (ht - s) / 2;
+    for (const [px, q] of [[AV_PX, 0.85], [AV_PX, 0.72], [256, 0.7], [200, 0.6]]) {
+      const c = document.createElement("canvas"); c.width = c.height = px;
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+      g.drawImage(img, sx, sy, s, s, 0, 0, px, px);
+      const url = c.toDataURL("image/jpeg", q);
+      if (url.length - 23 <= AV_MAX) return url;
+    }
+    throw new Error("big");
+  }
+  function photoButtons() {
+    const has = !!avatarURL(st.user.uid);
+    if (st.avPreview) return `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-s="avsave" ${st.avBusy ? "disabled" : ""}>${st.avBusy ? "Saving…" : "Use photo"}</button><button class="btn quiet sm" data-s="avcancel">Cancel</button></span>`;
+    return `<span class="row" style="gap:6px;flex-wrap:nowrap"><label class="btn quiet sm soc-avpick">${has ? "Change photo" : "Add photo"}<input type="file" accept="image/*" hidden></label>${has ? `<button class="txt muted" style="font-size:13px" data-s="avdel">${st.avDelAsk ? "Remove?" : "Remove"}</button>` : ""}</span>`;
+  }
 
   function friendly(e) {
     const c = (e && e.code) || "";
@@ -876,7 +945,7 @@
             ${err}
             <button class="btn wide" type="submit" ${st.busy ? "disabled" : ""}>${st.busy ? "Creating…" : "Create account"}</button>
           </form>`}
-          <div class="muted" style="font-size:12px;text-align:center">Friends only ever see your name and the workout numbers you choose to share. Photos never leave this phone.</div>`;
+          <div class="muted" style="font-size:12px;text-align:center">Friends only ever see your name, profile photo (if you add one) and the workout numbers you choose to share. Progress photos never leave this phone.</div>`;
       case "finish":
         return `<form class="card stack" id="soc-finish">
             <div><b>Almost done.</b></div>
@@ -892,7 +961,7 @@
           <button class="btn quiet" data-s="signout">Sign out</button>`;
       case "account": {
         const p = st.profile, tabs = "";
-        return `${note}${tabs}<div class="card soc-me"><div><div style="font-size:18px;font-weight:700">${h(p.name)}</div>
+        return `${note}${tabs}<div class="card soc-me"><button class="soc-name soc-who" data-s="prof" data-u="${h(st.user.uid)}" aria-label="My profile">${avatar(st.user.uid, p.name, 48)}</button><div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700">${h(p.name)}</div>
             <div class="soc-user" style="font-size:15px">@${h(p.username)}</div></div>
             <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn quiet sm" data-s="prof" data-u="${h(st.user.uid)}">My profile</button><button class="btn quiet sm" data-s="copy" data-v="@${h(p.username)}">Copy</button></span></div>${friendsBlock()}`;
 
@@ -1323,7 +1392,7 @@
       if (w.kind === "ch") {
         const c = w.c, r = c.result || {};
         return `<div class="card stack soc-post" style="gap:6px;border-color:var(--accent)">
-          <div class="row soc-between"><div>🏆 <b>${h(w.who.self ? "You" : c.toName)}</b> beat ${h(c.from === st.user.uid ? "your" : c.fromName + "'s")} challenge</div>
+          <div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(c.to)}" data-n="${h(c.toName || "")}" data-un="${h(c.toUser || "")}">${avatar(c.to, c.toName, 40)}<span class="soc-whot">🏆 <b>${h(w.who.self ? "You" : c.toName)}</b> beat ${h(c.from === st.user.uid ? "your" : c.fromName + "'s")} challenge</span></button>
             <span class="muted num" style="font-size:12px">${h(relDay(w.date))}</span></div>
           <div style="font-size:15px;font-weight:600">${h(chDesc(c).replace(/^Beat your best/, w.who.self ? "Beat your best" : "Beat their best"))}</div>
           <div class="soc-you" style="font-size:13px">${h(r.d ? r.d + " " + r.du : r.n ? r.n + " workouts" : fmtSet(r, r.units))}</div></div>`;
@@ -1336,7 +1405,7 @@
       const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
       const prs = (w.items || []).filter(it => it.pr).length;
       return `<div class="card stack soc-post" style="gap:10px" data-post="${h(w.who.uid + "/" + w.id)}">
-        <div class="row soc-between"><button class="soc-name" data-s="prof" data-u="${h(w.who.uid)}"><b>${h(w.who.self ? "You" : w.who.name)}</b> <span class="muted">@${h(w.who.username)}</span></button>
+        <div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(w.who.uid)}">${avatar(w.who.uid, w.who.name, 40)}<span class="soc-whot"><b>${h(w.who.self ? "You" : w.who.name)}</b> <span class="muted">@${h(w.who.username)}</span></span></button>
           <span class="muted num" style="font-size:12px">${h(relDay(w.date))}</span></div>
         <div class="muted" style="font-size:13px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
         <div class="stack" style="gap:0">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
@@ -1382,36 +1451,79 @@
     return (S.workouts || []).filter(w => w.id && w.date >= cutoff).map(w => ({ id: w.id, ...feedShape(w) })).filter(w => w.items.length)
       .sort((a, b) => a.date === b.date ? (b.created || 0) - (a.created || 0) : (a.date < b.date ? 1 : -1));
   }
-  async function openProfile(uid) {
-    const from = st.open ? "friends" : "feed";
-    st.open = true;
+  // hint = {name, username} when the caller already knows them (e.g. from a friend's friends list).
+  // Not friends yet -> a "stranger" profile: photo, name, username and an Add friend button. No numbers
+  // (the rules block their workouts, summary and friends list anyway).
+  async function openProfile(uid, hint) {
+    const from = st.prof ? st.prof.from : st.open ? "friends" : "feed";
+    st.open = true; st.ferr = "";
     if (uid === st.user.uid) {
-      st.prof = { uid, self: true, from, name: st.profile.name, username: st.profile.username, sum: buildSummary(), ws: localShared().slice(0, 10) };
+      st.prof = { uid, self: true, from, name: st.profile.name, username: st.profile.username, sum: buildSummary(), ws: localShared().slice(0, 10), fr: st.friends || [] };
       paint(); return;
     }
-    const f = (st.friends || []).find(x => x.uid === uid) || ((st.feed || []).find(w => w.who && w.who.uid === uid) || {}).who || { uid };
+    const friend = (st.friends || []).find(x => x.uid === uid);
+    const f = friend || hint || ((st.feed || []).find(w => w.who && w.who.uid === uid) || {}).who || { uid };
+    if (!friend) {
+      st.prof = { uid, from, stranger: true, name: f.name || "", username: f.username || "", loading: !f.name || !f.username };
+      paint();
+      if (st.prof.loading) {
+        const p = st.prof, pr = await api.getProfile(uid).catch(() => null);
+        if (st.prof !== p) return;
+        Object.assign(p, { name: pr ? pr.name : p.name, username: pr ? pr.username : p.username, loading: false, gone: !pr }); paint();
+      }
+      return;
+    }
     st.prof = { uid, from, name: f.name || "", username: f.username || "", since: f.since, loading: true };
     paint();
     const p = st.prof;
-    const [sum, ws] = await Promise.all([
+    const [sum, ws, fr] = await Promise.all([
       api.getSummary(uid).catch(e => { p.err = true; return null; }),
-      api.friendWorkouts(uid, dayStr(SHARE_DAYS)).catch(e => { p.err = true; return []; })
+      api.friendWorkouts(uid, dayStr(SHARE_DAYS)).catch(e => { p.err = true; return []; }),
+      api.listFriends(uid).catch(e => null)
     ]);
     if (st.prof !== p) return; // closed or switched meanwhile
-    Object.assign(p, { sum, ws: ws.slice(0, 10), loading: false });
+    Object.assign(p, { sum, ws: ws.slice(0, 10), fr, loading: false });
     paint();
+  }
+  // Their friends: tap one to open their profile (full if they're your friend too, otherwise name + Add friend).
+  function profFriends(p) {
+    const list = p.fr;
+    if (list == null) return p.self ? "" : `<div class="card muted" style="font-size:14px">Couldn't load ${h(p.name)}'s friends. Check your signal and reopen.</div>`;
+    const mine = new Set((st.friends || []).map(f => f.uid));
+    const rows = [...list].sort((a, b) => (b.uid === st.user.uid) - (a.uid === st.user.uid) || (mine.has(b.uid) - mine.has(a.uid)) || String(a.name || a.username || "").localeCompare(String(b.name || b.username || "")));
+    return `<div class="card stack" style="gap:10px"><div class="eyebrow">Friends (${list.length})</div>
+      ${p.self ? `<div class="muted" style="font-size:13px">Your friends can see this list.</div>` : ""}
+      ${rows.length ? rows.slice(0, p.frAll ? rows.length : 6).map(f => { const you = f.uid === st.user.uid;
+        return `<button class="soc-name soc-who" data-s="prof" data-u="${h(f.uid)}" data-n="${h(f.name || "")}" data-un="${h(f.username || "")}">${avatar(f.uid, f.name || f.username, 36)}
+          <span class="soc-whot"><b>${h(you ? "You" : f.name || "@" + (f.username || "?"))}</b> <span class="muted">@${h(f.username || "")}</span></span>
+          ${you || p.self ? "" : mine.has(f.uid) ? `<span class="soc-tag">Friend</span>` : ""}</button>`; }).join("")
+        : `<div class="muted" style="font-size:14px">No friends yet.</div>`}
+      ${rows.length > 6 && !p.frAll ? `<button class="txt" style="font-size:13px;align-self:flex-start" data-s="frall">Show all ${rows.length}</button>` : ""}</div>`;
+  }
+  function strangerBody(p) {
+    const inc = (st.incoming || []).find(r => r.from === p.uid), out = (st.outgoing || []).find(r => r.to === p.uid);
+    const act = inc ? `<div class="row" style="gap:8px"><button class="btn sm" data-s="accept" data-id="${h(inc.id)}">Accept friend request</button><button class="btn quiet sm" data-s="decline" data-id="${h(inc.id)}">Decline</button></div>`
+      : out ? `<div class="row" style="gap:10px"><span class="muted" style="font-size:14px">Friend request sent</span><button class="txt muted" style="font-size:13px" data-s="cancelreq" data-id="${h(out.id)}">Cancel</button></div>`
+      : `<button class="btn" data-s="addu" data-un="${h(p.username)}" ${st.fbusy || !p.username ? "disabled" : ""}>${st.fbusy ? "Sending…" : "Add friend"}</button>`;
+    return `<div class="card stack" style="gap:10px">
+      <div class="muted" style="font-size:14px">${inc ? `${h(p.name || "They")} wants to be friends.` : `You're not friends with ${h(p.name || "them")} yet.`} Once you are, you'll see their workouts, lifts, routines and friends.</div>
+      ${act}${st.ferr ? `<div class="soc-err">${h(st.ferr)}</div>` : ""}</div>`;
   }
   function profileBody() {
     const p = st.prof, s = p.sum, you = myUnits();
-    const head = `<div class="card soc-me"><div><div style="font-size:20px;font-weight:700">${h(p.name || "Friend")}</div>
-        <div class="muted" style="font-size:14px">@${h(p.username)}${!p.self && sinceStr(p.since) ? ` · friends since ${h(sinceStr(p.since))}` : ""}</div></div>
-        ${p.self ? "" : `<button class="btn sm" data-s="chnew" data-u="${h(p.uid)}">Challenge</button>`}</div>`;
+    const head = `<div class="card soc-phead">${avatar(p.uid, p.name || p.username, 72, p.self ? st.avPreview : null)}
+        <div class="soc-pht"><div style="font-size:20px;font-weight:700">${h(p.name || (p.stranger ? "" : "Friend"))}</div>
+        <div class="muted" style="font-size:14px">${p.username ? "@" + h(p.username) : ""}${!p.self && !p.stranger && sinceStr(p.since) ? ` · friends since ${h(sinceStr(p.since))}` : ""}</div>
+        ${p.self ? photoButtons() : ""}</div>
+        ${p.self || p.stranger ? "" : `<button class="btn sm" data-s="chnew" data-u="${h(p.uid)}">Challenge</button>`}</div>`;
     if (p.loading) return `${head}<div class="card muted">Loading…</div>`;
+    if (p.stranger) return p.gone ? `${head}<div class="card muted" style="font-size:14px">This account no longer exists.</div>` : `${head}${strangerBody(p)}`;
+    const frCard = profFriends(p);
     const selfNote = p.self ? `<div class="notice" style="font-size:13px">${shareOn()
       ? "This is what your friends see."
       : `Sharing is off, so friends don't see any of this. <button class="txt" data-s="opensettings">Turn on sharing</button>`}</div>` : "";
     const errNote = p.err ? `<div class="notice" style="font-size:13px">Couldn't load everything. Check your signal and reopen.</div>` : "";
-    if (!s && !(p.ws || []).length) return `${head}${selfNote}${errNote}<div class="card muted" style="font-size:14px">${h(p.name)} isn't sharing workouts yet, or hasn't updated LITEW8.</div>`;
+    if (!s && !(p.ws || []).length) return `${head}${selfNote}${errNote}<div class="card muted" style="font-size:14px">${p.self ? "Nothing shared yet." : h(p.name) + " isn't sharing workouts yet, or hasn't updated LITEW8."}</div>${frCard}`;
     const t = (s && s.stats) || {};
     const tile = (n, label, sub) => `<div class="soc-tile"><div class="soc-big num">${h(n)}</div><div style="font-size:13px;font-weight:600">${h(label)}</div>${sub ? `<div class="muted" style="font-size:12px">${h(sub)}</div>` : ""}</div>`;
     const miles = s ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Milestones</div><div class="soc-tiles">
@@ -1445,7 +1557,7 @@
           ${(w.items || []).map(it => `<div style="font-size:13px"><span>${h(it.name)}</span>${it.pr ? ` <span class="chip pr">PR</span>` : ""}
             <span class="muted num">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || you)).join(" · ")}</span></div>`).join("")}</div>`).join("")}</div>`
       : `<div class="card muted" style="font-size:14px">No shared workouts in the last ${SHARE_DAYS} days.</div>`;
-    return `${head}${selfNote}${errNote}${miles}${top}${cardio}${routines}${both}${recent}`;
+    return `${head}${selfNote}${errNote}${miles}${frCard}${top}${cardio}${routines}${both}${recent}`;
   }
   /* Settings (2026-12-04): account + sharing switches live in the app's Settings sheet (gear in the top bar,
      index.html sheetBackup()), not in the Friends sheet. index.html calls Social.settingsHTML() to draw them. */
@@ -1457,7 +1569,9 @@
     const p = st.profile;
     return `${isOwner() ? reviewCard() : ""}${shareCard()}${pushCard()}${aiCard()}${backupCard()}
           <div class="card stack" style="gap:6px"><div class="eyebrow">Account</div>
-            <div><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></div>
+            <div class="soc-who">${avatar(st.user.uid, p.name, 48, st.avPreview)}<span class="soc-whot"><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></span></div>
+            <div>${photoButtons()}</div>
+            <div class="muted" style="font-size:12px">Your profile photo shows on your profile and feed posts. Anyone on LITEW8 can see it, like your name.</div>
             <div class="muted" style="font-size:13px">${h(st.user.email || "")}</div>
             <div class="num soc-id">ID ${h(st.user.uid)}</div>
             <button class="btn quiet sm" data-s="signout">Sign out</button></div>`;
@@ -1475,12 +1589,12 @@
   function friendsBlock() {
     const fr = st.friends, inc = st.incoming || [], out = st.outgoing || [];
     const reqs = inc.length ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Friend requests</div>
-      ${inc.map(r => `<div class="row soc-between"><div><b>${h(r.fromName)}</b> <span class="muted">@${h(r.fromUser || "")}</span></div>
+      ${inc.map(r => `<div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(r.from)}" data-n="${h(r.fromName || "")}" data-un="${h(r.fromUser || "")}">${avatar(r.from, r.fromName, 36)}<span class="soc-whot"><b>${h(r.fromName)}</b> <span class="muted">@${h(r.fromUser || "")}</span></span></button>
         <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-s="accept" data-id="${h(r.id)}">Accept</button>
         <button class="btn quiet sm" data-s="decline" data-id="${h(r.id)}">Decline</button></span></div>`).join("")}</div>` : "";
     const list = fr == null ? `<div class="muted">Loading…</div>`
       : (fr.length || out.length) ? [
-        ...fr.map(f => `<div class="row soc-between"><button class="soc-name" data-s="prof" data-u="${h(f.uid)}"><b>${h(f.name)}</b> <span class="muted">@${h(f.username)}</span></button>
+        ...fr.map(f => `<div class="row soc-between"><button class="soc-name soc-who" data-s="prof" data-u="${h(f.uid)}">${avatar(f.uid, f.name, 36)}<span class="soc-whot"><b>${h(f.name)}</b> <span class="muted">@${h(f.username)}</span></span></button>
           ${st.confirmRemove === f.uid
             ? `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn danger sm" data-s="unfriend" data-u="${h(f.uid)}">Remove</button><button class="btn quiet sm" data-s="keep">Keep</button></span>`
             : `<span class="row" style="gap:10px;flex-wrap:nowrap"><button class="txt" style="font-size:13px" data-s="chnew" data-u="${h(f.uid)}">Challenge</button><button class="txt muted" style="font-size:13px" data-s="askunfriend" data-u="${h(f.uid)}">Remove</button></span>`}</div>`),
@@ -1549,7 +1663,7 @@
     root.querySelectorAll("input").forEach(i => { if (i.id) keep[i.id] = i.value; });
     const nt = st.panel === "notes" && !st.prof && st.user && st.profile;
     root.innerHTML = `<div class="sheet top2" role="dialog" aria-label="${nt ? "Notifications" : "Friends"}">
-      <header class="sh-h"><button class="txt" data-s="${st.prof ? "profback" : "close"}">${st.prof && st.prof.from === "friends" ? "Back" : "Done"}</button><h2>${st.prof ? "Profile" : nt ? "Notifications" : "Friends"}</h2><span style="width:48px"></span></header>
+      <header class="sh-h"><button class="txt" data-s="${st.prof ? "profback" : "close"}">${st.prof && ((st.profStack || []).length || st.prof.from === "friends") ? "Back" : "Done"}</button><h2>${st.prof ? "Profile" : nt ? "Notifications" : "Friends"}</h2><span style="width:48px"></span></header>
       <div class="sh-b"><div class="inner">${st.prof && st.user && st.profile ? profileBody() : nt ? notesBody() : body()}</div></div></div>`;
     Object.keys(keep).forEach(id => { const i = document.getElementById(id); if (i && !i.value) i.value = keep[id]; });
   }
@@ -1586,6 +1700,15 @@
   document.addEventListener("drop", ev => {
     const i = ev.target.closest && ev.target.closest(".soc-cin"); if (!i) return;
     ev.preventDefault(); const f = imgFrom(ev.dataTransfer); if (f) takeImage(i, f);
+  });
+  // Profile photo picked: make the small square version and show it as a preview (Use photo / Cancel).
+  document.addEventListener("change", async ev => {
+    const inp = ev.target.closest && ev.target.closest(".soc-avpick input"); if (!inp) return;
+    const f = inp.files && inp.files[0]; inp.value = ""; if (!f) return;
+    if (!/^image\//.test(f.type || "image/")) { say("Pick a photo."); return; }
+    st.avDelAsk = false;
+    try { st.avPreview = await makeAvatar(f); paint(); }
+    catch (e) { say(e && e.message === "big" ? "That photo is too detailed. Try another." : "Couldn't read that photo. Try a JPEG or PNG."); }
   });
   // GIF button: pick a saved GIF from the phone. The file keeps its animation (a clipboard copy often doesn't).
   document.addEventListener("change", ev => {
@@ -1639,10 +1762,42 @@
       return;
     }
     if (a === "open") { st.panel = null; st.open = true; st.err = ""; st.note = ""; st.ferr = ""; if (!st.watching || st.view === "offline") start(); else { paint(); loadFriends().then(loadChallenges); } return; }
-    if (a === "opensettings") { st.open = false; st.prof = null; st.panel = null; paint(); if (typeof openSettings === "function") openSettings(); return; }
-    if (a === "close") { st.open = false; st.prof = null; st.panel = null; paint(); return; }
-    if (a === "prof") { if (st.user && st.profile && t.dataset.u) openProfile(t.dataset.u); return; }
-    if (a === "profback") { const back = st.prof && st.prof.from === "friends"; st.prof = null; if (!back) { st.open = false; st.panel = null; } paint(); return; }
+    if (a === "opensettings") { st.open = false; st.prof = null; st.profStack = []; st.panel = null; paint(); if (typeof openSettings === "function") openSettings(); return; }
+    if (a === "close") { st.open = false; st.prof = null; st.profStack = []; st.panel = null; st.avPreview = null; paint(); return; }
+    if (a === "prof") {
+      if (!st.user || !st.profile || !t.dataset.u) return;
+      if (st.prof) { if (st.prof.uid === t.dataset.u) return; (st.profStack = st.profStack || []).push(st.prof); } else st.profStack = [];
+      const sc = document.querySelector("#social-sheet .sh-b"); if (st.prof && sc) st.prof.scroll = sc.scrollTop;
+      openProfile(t.dataset.u, t.dataset.n || t.dataset.un ? { name: t.dataset.n, username: t.dataset.un } : null);
+      const sc2 = document.querySelector("#social-sheet .sh-b"); if (sc2) sc2.scrollTop = 0;
+      return;
+    }
+    if (a === "profback") {
+      st.avPreview = null; st.ferr = "";
+      if ((st.profStack || []).length) { st.prof = st.profStack.pop(); paint(); const sc = document.querySelector("#social-sheet .sh-b"); if (sc) sc.scrollTop = st.prof.scroll || 0; return; }
+      const back = st.prof && st.prof.from === "friends"; st.prof = null; if (!back) { st.open = false; st.panel = null; } paint(); return;
+    }
+    if (a === "frall") { if (st.prof) { st.prof.frAll = true; paint(); } return; }
+    if (a === "addu") {
+      const p = st.prof; await addFriend(t.dataset.un || "");
+      if (st.prof === p && p && (st.friends || []).some(f => f.uid === p.uid)) openProfile(p.uid); // they'd already asked you -> now friends
+      return;
+    }
+    if (a === "avcancel") { st.avPreview = null; paint(); return; }
+    if (a === "avsave") {
+      if (!st.avPreview || st.avBusy) return;
+      st.avBusy = true; paint();
+      try { await api.setAvatar(st.user.uid, st.avPreview.split(",")[1]); setAvatarLocal(st.user.uid, st.avPreview); st.avPreview = null; say("Profile photo saved"); }
+      catch (e) { say("Couldn't save the photo. Check your signal and try again."); }
+      st.avBusy = false; paint(); return;
+    }
+    if (a === "avdel") {
+      if (!st.avDelAsk) { st.avDelAsk = true; paint(); return; }
+      st.avDelAsk = false;
+      try { await api.setAvatar(st.user.uid, null); setAvatarLocal(st.user.uid, null); say("Profile photo removed"); }
+      catch (e) { say("Couldn't remove it. Check your signal."); }
+      paint(); return;
+    }
     if (a === "primp") {
       const p = st.prof, r = p && p.sum && (p.sum.routines || [])[+t.dataset.i]; if (!r) return;
       try { const by = r.from && r.from.name ? r.from : { name: p.name, username: p.username };
@@ -1686,7 +1841,7 @@
       loadFeed(); return;
     }
     if (a === "chnew") {
-      st.prof = null; st.open = false; st.panel = null; st.ftab = "ch";
+      st.prof = null; st.profStack = []; st.open = false; st.panel = null; st.ftab = "ch";
       st.chForm = { to: t.dataset.u || ((st.friends || [])[0] || {}).uid, type: "best", days: 7 };
       if (typeof S !== "undefined" && S.tab !== "feed") { S.tab = "feed"; try { localStorage.setItem(LS_PREFIX + "tab", "feed"); } catch (e) {} if (typeof render === "function") render(); }
       paint(); window.scrollTo(0, 0); return;
@@ -1736,7 +1891,9 @@
         if (a === "accept" && req) { await api.acceptRequest(me(), req); note(req.from, "friend_" + st.user.uid, "friend"); say(`You and ${req.fromName} are now friends`); }
         else { await api.deleteRequest(id); const out = (st.outgoing || []).find(r => r.id === id); if (a === "cancelreq" && out) unnote(out.to, "freq_" + st.user.uid); }
       } catch (e) { say(friendly(e)); }
-      loadFriends(); return;
+      const p = st.prof; await loadFriends();
+      if (p && st.prof === p && p.stranger && (st.friends || []).some(f => f.uid === p.uid)) openProfile(p.uid); // accepted from their profile
+      return;
     }
     if (a === "askunfriend") { st.confirmRemove = t.dataset.u; paint(); return; }
     if (a === "keep") { st.confirmRemove = null; paint(); return; }
@@ -1907,6 +2064,17 @@
       #soc-pick .em{background:none;border:0;font-size:28px;line-height:1;height:46px;border-radius:10px;padding:0;cursor:pointer}
       #soc-pick .em:active,#soc-pick .em.on{background:var(--tint,var(--raise));box-shadow:0 0 0 1px var(--accent) inset}
       .soc-name{background:none;border:0;padding:0;margin:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;min-width:0}
+      .soc-av{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:var(--tint,rgba(124,92,255,.18));color:var(--accent);font-weight:700;letter-spacing:.02em;line-height:1;box-shadow:0 0 0 1px var(--line) inset}
+      .soc-av img{width:100%;height:100%;object-fit:cover;display:block}
+      .soc-who{display:flex;align-items:center;gap:10px;min-width:0}
+      .soc-whot{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+      button.soc-who{width:auto}
+      #social-sheet .card>.soc-who{width:100%}
+      #social-sheet .soc-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700;color:var(--accent);border:1px solid var(--tint-line,var(--accent));border-radius:999px;padding:2px 8px}
+      #social-sheet .soc-phead{display:flex;align-items:center;gap:14px}
+      #social-sheet .soc-pht{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+      #social-sheet .soc-pht>.row{margin-top:2px}
+      .soc-avpick{cursor:pointer}
       #social-sheet .soc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
       #social-sheet .soc-tile{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
       #social-sheet .soc-big{font-size:26px;font-weight:700;line-height:1.1;color:var(--accent)}

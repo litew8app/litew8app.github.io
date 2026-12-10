@@ -63,8 +63,9 @@ service cloud.firestore {
 
       // Friends list. Each side has a doc for the other. Made when a request is accepted
       // (the request must exist), removable by either person.
+      // Your friends can see your whole list (2026-12-10, shown on your profile); non-friends can't.
       match /friends/{fid} {
-        allow read: if signedIn() && (uid == me() || fid == me());
+        allow read: if signedIn() && (uid == me() || fid == me() || friends(uid, me()));
         // Each doc keeps the other person's name + username so the list shows without extra reads.
         allow create: if hasProfile() && onlyKeys(['since', 'name', 'username']) && (
           (uid == me() && exists(/databases/$(database)/documents/requests/$(fid + '_' + me())))
@@ -151,6 +152,15 @@ service cloud.firestore {
       match /backup/{doc=**} {
         allow read, write: if signedIn() && uid == me();
       }
+    }
+
+    // Profile photos (2026-12-10): one small square JPEG per person, {b64, at}. Any member can see one (like a name,
+    // so friend requests and friends-of-friends show a face). Only you set or remove yours. Size cap ~90 KB of picture.
+    match /avatars/{uid} {
+      allow get: if hasProfile();
+      allow create, update: if hasProfile() && uid == me() && onlyKeys(['b64', 'at'])
+        && request.resource.data.b64 is string && request.resource.data.b64.size() > 0 && request.resource.data.b64.size() <= 120000;
+      allow delete: if signedIn() && uid == me();
     }
 
     // Friend requests, id = "<from>_<to>". Sender creates; either side can read or delete (decline / cancel / done).

@@ -339,3 +339,38 @@ test("push: you add and remove your own phone; nobody else reads it; only the pu
   await assertFails(setDoc(doc(as("bob"), "config/pushkey"), { pub: "evil" }));
   await assertSucceeds(deleteDoc(doc(as("alice"), "pushsubs/alice_p1")));
 });
+
+test("friends lists: your friends can see who you're friends with; others can't; nobody but you two edits a link", async () => {
+  await seed(async db => {
+    for (const u of ["alice", "bob", "carl", "eve"]) await profile(db, u);
+    await makeFriends(db, "alice", "bob"); await makeFriends(db, "alice", "carl");
+  });
+  await assertSucceeds(getDocs(collection(as("bob"), "users/alice/friends")));   // a friend lists alice's friends
+  await assertSucceeds(getDoc(doc(as("bob"), "users/alice/friends/carl")));
+  await assertFails(getDocs(collection(as("eve"), "users/alice/friends")));      // not friends with alice
+  await assertFails(getDoc(doc(as("eve"), "users/alice/friends/carl")));
+  await assertFails(getDocs(collection(anon(), "users/alice/friends")));
+  await assertFails(getDocs(collection(as("carl"), "users/bob/friends")));       // carl and bob aren't friends
+  await assertFails(deleteDoc(doc(as("bob"), "users/alice/friends/carl")));      // can see it, can't remove it
+  // a friend of a friend still can't see workouts until they're friends themselves
+  await seed(async db => { await setDoc(doc(db, "users/carl/workouts/w1"), { date: "2026-12-01" }); });
+  await assertFails(getDoc(doc(as("bob"), "users/carl/workouts/w1")));
+  await assertFails(getDoc(doc(as("bob"), "users/carl/shared/summary")));
+});
+
+test("profile photos: any member sees them; only you set or remove yours; size and fields checked", async () => {
+  await seed(async db => { await profile(db, "alice"); await profile(db, "eve"); });
+  const pic = "/9j/" + "A".repeat(20000);
+  await assertSucceeds(setDoc(doc(as("alice"), "avatars/alice"), { b64: pic, at: 1 }));
+  await assertSucceeds(getDoc(doc(as("eve"), "avatars/alice")));                 // not friends, still visible
+  await assertFails(getDoc(doc(anon(), "avatars/alice")));
+  await assertFails(getDoc(doc(as("nobody"), "avatars/alice")));                // signed in, no profile
+  await assertFails(getDocs(collection(as("eve"), "avatars")));                 // no browsing
+  await assertFails(setDoc(doc(as("eve"), "avatars/alice"), { b64: pic, at: 1 }));
+  await assertFails(deleteDoc(doc(as("eve"), "avatars/alice")));
+  await assertFails(setDoc(doc(as("eve"), "avatars/eve"), { b64: "A".repeat(120001), at: 1 })); // too big
+  await assertFails(setDoc(doc(as("eve"), "avatars/eve"), { b64: "", at: 1 }));
+  await assertFails(setDoc(doc(as("eve"), "avatars/eve"), { b64: pic, at: 1, extra: 1 }));
+  await assertFails(setDoc(doc(as("nobody"), "avatars/nobody"), { b64: pic, at: 1 }));
+  await assertSucceeds(deleteDoc(doc(as("alice"), "avatars/alice")));
+});
