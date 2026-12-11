@@ -124,8 +124,8 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   name, "From …" credit, totals, a muscle map of where its sets land (primary 1, secondary 0.5 per set), then each exercise
   with its demo photo (`exercises/<id>/0.jpg`, or a lit-up body figure when there's no photo; "CARDIO" tile for cardio),
   sets × rep range from `exSet()`, muscles, and "Last: …" from `lastDone()`. Share / Save image like the weekly summary.
-  Gotcha: `lvl(undefined)` returns the top level, so any load object passed to `bodyDocSVG()` must list every muscle
-  (missing = 0). All drawn images (weekly summary, workout card, photo compare) show the LITE+W8 wordmark.
+  `lvl()` treats a missing/undefined load as 0 (since 2026-12-10; before that it returned the top level, so saved weekly
+  summaries from before a new muscle was added would have lit it up).
 - Saved weekly summaries: every generated summary's NUMBERS (not the picture, ~1-2 KB/week) are saved in IndexedDB meta as
   `wkdoc:<monday ymd>` (`saveWkdoc()`, `loadWkdocs()`, `S.wkdocs`). The image is redrawn from the saved numbers, so old weeks
   stay as they were even if workouts are edited later. They ride along with Backup/Export/Import (meta). `backfillWkdocs()`
@@ -197,6 +197,14 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   Feed | Challenges with a refresh icon (`.xtabs`); posts are `.xp` = 40px photo column + body (`.xp-b`: name, @user · day,
   then the workout, borderless reaction buttons, comments); "That's everything from the last 30 days" at the end.
   New boxes inside a view get this automatically; nested boxes (inside a card) keep their normal look.
+- Neck (2026-12-10, Shane added neck curls): muscle key `neck` (after traps in `MUSCLES`). LIB: `neckcurl` Neck Curl,
+  `neckext` Neck Extension, `neckside` Side Neck Raise, `neckharness` Neck Harness Extension, `neckmachine` 4-Way Neck Machine
+  (extensions/side/harness/machine get traps as secondary). `LIB_ALIASES` cover common custom names ("neck curls", "neck flexion",
+  "reverse neck curl"…) so existing custom neck exercises merge in. `PROG`: 12–25 reps, style r, +2.5 lb / 1 kg (plate work),
+  +5 lb / 2.5 kg for harness and machine; `progGuess()` gives any custom name containing "neck" the same. Body map: the
+  ChatGPT chart has no neck colour, so the neck regions were drawn by hand and appended to `regions` in all four views
+  (front: two sternocleidomastoid straps; back: a band at the top of the traps). Re-tracing the chart drops them, so re-add.
+  The weekly summary's "Needs attention" list skips neck unless it was trained the week before (most people never train it).
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
