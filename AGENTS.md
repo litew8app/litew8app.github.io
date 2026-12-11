@@ -197,14 +197,19 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   Feed | Challenges with a refresh icon (`.xtabs`); posts are `.xp` = 40px photo column + body (`.xp-b`: name, @user · day,
   then the workout, borderless reaction buttons, comments); "That's everything from the last 30 days" at the end.
   New boxes inside a view get this automatically; nested boxes (inside a card) keep their normal look.
-- Neck (2026-12-10, Shane added neck curls): muscle key `neck` (after traps in `MUSCLES`). LIB: `neckcurl` Neck Curl,
-  `neckext` Neck Extension, `neckside` Side Neck Raise, `neckharness` Neck Harness Extension, `neckmachine` 4-Way Neck Machine
-  (extensions/side/harness/machine get traps as secondary). `LIB_ALIASES` cover common custom names ("neck curls", "neck flexion",
-  "reverse neck curl"…) so existing custom neck exercises merge in. `PROG`: 12–25 reps, style r, +2.5 lb / 1 kg (plate work),
-  +5 lb / 2.5 kg for harness and machine; `progGuess()` gives any custom name containing "neck" the same. Body map: the
-  ChatGPT chart has no neck colour, so the neck regions were drawn by hand and appended to `regions` in all four views
-  (front: two sternocleidomastoid straps; back: a band at the top of the traps). Re-tracing the chart drops them, so re-add.
-  The weekly summary's "Needs attention" list skips neck unless it was trained the week before (most people never train it).
+- Neck (2026-12-10, Shane added neck curls): two muscle keys after traps in `MUSCLES`: `neck_front` "Neck (front)"
+  (sternocleidomastoid, flexion) and `neck_back` "Neck (back)" (extensors). LIB: `neckcurl` Neck Curl (front),
+  `neckext` Neck Extension (back, traps 2nd), `neckside` Side Neck Raise (front; back + traps 2nd), `neckharness` Neck Harness
+  Extension (back, traps 2nd), `neckmachine` 4-Way Neck Machine (front + back, traps 2nd). `LIB_ALIASES` cover common custom
+  names ("neck curls", "neck flexion", "reverse neck curl"…) so existing custom neck exercises merge in. `PROG`: 12–25 reps,
+  style r, +2.5 lb / 1 kg (plate work), +5 lb / 2.5 kg for harness and machine; `progGuess()` gives any custom name
+  containing "neck" the same. Body map: the ChatGPT chart has no neck colour, so the neck regions were drawn by hand and
+  appended to `regions` in all four views (front: two SCM straps = neck_front; back: a band at the top of the traps =
+  neck_back). Re-tracing the chart drops them, so re-add. For a few minutes it was one key `neck`; `fixNeckKey()` turns
+  any custom exercise still using it into neck_front (on start and on import).
+  Shrugs deliberately do NOT count toward neck_back (Shane asked; Conley 1997 found shrugs/deadlifts didn't grow the neck,
+  only direct extensions did). The upper traps already light up for shrugs. Shane can still choose to add it.
+  The weekly summary's "Needs attention" list skips both neck keys unless trained the week before (most people never train neck).
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
