@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -62,8 +62,12 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   `manifest.webmanifest` (home-screen install), `icons/` (`icon-source.png` is the 1254px master: Shane's ChatGPT fist-and-dumbbell, traced by `tools/retrace-icon.py` onto ultraviolet #4f2bd0 with the wrist slit filled and the art shrunk to fit Android's circle crop; resize it for the PNGs. Chrome 144+ only picks up a new home-screen icon when the icon FILE NAME changes, so bump the -vN suffix in the names (manifest, sw.js, index.html) whenever the icon changes), `fonts/` (bundled so it works offline).
 - Data lives in the browser's IndexedDB database `setrep` (stores: meta, workouts, stats, photos, blobs).
   A small `Local` layer in `index.html` stands in for the old Claude storage API.
-- Backup button (top right) exports one JSON file with everything, photos included, and imports it back
-  (import replaces all data). This is how data moves from the web version into the Android app later.
+- Backup button (top right) exports one JSON file and imports it back (import replaces all data). This is how data
+  moves from the web version into the Android app later.
+  Progress photos (2026-12-11, Shane's pick): the Export card has a "Progress photos: Leave out | Include" switch,
+  `S.expPhotos`, reset to Leave out every time Settings opens. Left out = `photos`/`blobs` emptied and the file is marked
+  `photos:false`. Import of a file with no photos (`p.noPhotos`) keeps the phone's own `photos`/`blobs` instead of
+  wiping them. Don't make Include the default: a file with photos in it can end up anywhere it's saved or sent.
 - The repo is public: never commit personal data, backups or photos.
 - Coach (in `index.html`): double progression per exercise. `exSet()` = rep range + weight jump + style, editable per
   exercise from the exercise history sheet (your settings win). Defaults (2026-12-10) come from `PROG` (id → [min, max,

@@ -984,7 +984,7 @@ function viewPhotos(){
     <div class="grid2"><label>Date<input type="date" id="ph-date" value="${ymd(new Date())}"></label><label>Pose<select id="ph-pose"><option>Front</option><option>Side</option><option>Back</option><option>Flex</option></select></label></div>
     <label>Photo<input type="file" id="ph-file" accept="image/jpeg,image/png,image/webp,image/*"></label>
     <button class="btn" type="submit" id="ph-go">Add photo</button>
-    <div class="muted" style="font-size:12px">Photos are kept at full quality up to 2560px and stay on this phone. They're included in backups.</div></form>`
+    <div class="muted" style="font-size:12px">Photos are kept at full quality up to 2560px and stay on this phone. They go in a backup file only if you choose to include them.</div></form>`
   :`<div class="notice">Photos can't be saved on this device.</div>`}
   ${cmp}
   ${ph.length?`<div class="stack"><div class="eyebrow">${S.cmp.length<2?"Tap two photos to compare them":"Tap a photo to change the comparison"}</div><div class="pgrid">${ph.map(p=>`<button class="ph ${S.cmp.includes(p.id)?"on":""}" data-act="cmp" data-id="${p.id}"><img loading="lazy" src="${S.urls[p.asset]||""}" alt="${esc(p.pose)} photo, ${fmtShort(p.date)}"><span class="cap">${fmtShort(p.date)} · ${esc(p.pose)}</span></button>`).join("")}</div>
@@ -1676,7 +1676,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-10.8";
+const APP_VERSION="2026-12-11.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1684,7 +1684,7 @@ function setTheme(t){try{localStorage.setItem(LS_PREFIX+"theme",t)}catch(e){}
   const r=document.documentElement;if(t==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",t);
   const light=t==="light"||(t==="auto"&&!matchMedia("(prefers-color-scheme:dark)").matches);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=light?"#e9ecef":"#0d0f12"}
-function openSettings(){S.edit={kind:"backup"};S.confirm=null;S.pendingImport=null;renderSheet();try{window.Social&&Social.onSettings&&Social.onSettings()}catch(e){}}
+function openSettings(){S.edit={kind:"backup"};S.confirm=null;S.pendingImport=null;S.expPhotos=false;renderSheet();try{window.Social&&Social.onSettings&&Social.onSettings()}catch(e){}}
 function sheetBackup(){
   const p=S.pendingImport;
   const last=S.lastExport?new Date(S.lastExport).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):null;
@@ -1699,17 +1699,20 @@ function sheetBackup(){
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>
-  <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your history to a new phone or into the app version.</div>
+  <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your history to a new phone or into the app version. Progress photos are left out unless you switch them on below.</div>
   <div class="card stack">
     <div class="eyebrow">Export</div>
     <div class="muted" style="font-size:14px">${[[S.workouts.length,"workout"],[S.stats.length,"stat entry","stat entries"],[S.photos.length,"photo"],[(S.profile.routines||[]).length,"routine"]].map(([n,one,many])=>`<span class="num">${n}</span> ${n===1?one:(many||one+"s")}`).join(" · ")}</div>
     <div class="muted" style="font-size:13px">${last?`Last backup: ${last}`:"No backup made yet."}</div>
+    <div class="row between"><div style="font-size:14px">Progress photos</div>
+      <div class="seg" role="group" aria-label="Progress photos in backup">${[[false,"Leave out"],[true,"Include"]].map(([v,l])=>`<button data-act="exphotos" data-v="${v?1:0}" class="${!!S.expPhotos===v?"on":""}">${l}</button>`).join("")}</div></div>
+    <div class="muted" style="font-size:13px">${S.expPhotos?"Photos go in the file. Keep it somewhere private.":"The file has your numbers only. Your photos stay on this phone."}</div>
     <button class="btn" data-act="export">Export backup file</button>
   </div>
   <div class="card stack">
     <div class="eyebrow">Import</div>
-    ${p?`<div style="font-size:14px">Backup from <strong>${esc(p.when)}</strong>: <span class="num">${p.counts.workouts}</span> workouts, <span class="num">${p.counts.stats}</span> stat entries, <span class="num">${p.counts.photos}</span> photos.</div>
-      <div class="notice" style="background:transparent;border:1px solid var(--warn);color:var(--warn)">Importing replaces everything currently in the app with this backup.</div>
+    ${p?`<div style="font-size:14px">Backup from <strong>${esc(p.when)}</strong>: <span class="num">${p.counts.workouts}</span> workouts, <span class="num">${p.counts.stats}</span> stat entries, ${p.noPhotos?"no photos":`<span class="num">${p.counts.photos}</span> photos`}.</div>
+      <div class="notice" style="background:transparent;border:1px solid var(--warn);color:var(--warn)">${p.noPhotos?"Importing replaces your workouts, stats and settings with this backup. The progress photos already on this phone are kept.":"Importing replaces everything currently in the app with this backup."}</div>
       <div class="row"><button class="btn danger" data-act="doimport">Replace with backup</button><button class="txt" data-act="cancelimport">Cancel</button></div>`
     :`<div class="muted" style="font-size:14px">Restore from a backup file made with Export.</div>
       <label>Backup file<input type="file" id="imp-file" accept=".json,application/json"></label>`}
@@ -1726,13 +1729,15 @@ async function doExport(btn){
   try{
     const data=await Local.dumpAll();
     data.meta=data.meta.filter(([k])=>!SYNC_KEYS.includes(k));
-    data.blobs=await Promise.all(data.blobs.map(async([k,b])=>[k,await blobToDataURL(b)]));
-    const out={app:"setrep",version:1,exported:new Date().toISOString(),data};
+    const withPhotos=!!S.expPhotos;
+    if(withPhotos)data.blobs=await Promise.all(data.blobs.map(async([k,b])=>[k,await blobToDataURL(b)]));
+    else{data.photos=[];data.blobs=[]}
+    const out={app:"setrep",version:1,exported:new Date().toISOString(),photos:withPhotos,data};
     const file=new Blob([JSON.stringify(out)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=`litew8-backup-${ymd(new Date())}.json`;
     document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     S.lastExport=Date.now();await Local.put("meta","lastExport",S.lastExport);
-    toast("Backup saved to Downloads");
+    toast(withPhotos?"Backup saved to Downloads (photos included)":"Backup saved to Downloads (no photos)");
   }catch(e){toast("Couldn't make the backup. Try again.")}
   rerenderSheetKeepScroll();
 }
@@ -1741,7 +1746,7 @@ async function readImport(file){
     const j=JSON.parse(await file.text());
     if(j.app!=="setrep"||!j.data)throw new Error("bad");
     const n=k=>(j.data[k]||[]).length;
-    S.pendingImport={json:j,when:new Date(j.exported).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}),counts:{workouts:n("workouts"),stats:n("stats"),photos:n("photos")}};
+    S.pendingImport={json:j,when:new Date(j.exported).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}),counts:{workouts:n("workouts"),stats:n("stats"),photos:n("photos")},noPhotos:j.photos===false||!n("photos")};
   }catch(e){toast("That isn't a LITEW8 backup file.")}
   rerenderSheetKeepScroll();
 }
@@ -1752,7 +1757,8 @@ async function doImport(btn){
     const data={...p.json.data};
     const keep=[];for(const k of SYNC_KEYS){const v=await Local.get("meta",k);if(v!=null)keep.push([k,v])}
     data.meta=(data.meta||[]).filter(([k])=>!SYNC_KEYS.includes(k)).concat(keep);
-    data.blobs=(data.blobs||[]).map(([k,u])=>[k,dataURLToBlob(u)]);
+    if(p.noPhotos){data.photos=await Local.all("photos");data.blobs=await Local.all("blobs")}
+    else data.blobs=(data.blobs||[]).map(([k,u])=>[k,dataURLToBlob(u)]);
     Object.values(S.urls).forEach(u=>URL.revokeObjectURL(u));S.urls={};S.cmp=[];
     try{mergeCustomInBackup(data)}catch(e){}
     await Local.replaceAll(data);await loadWkdocs();
@@ -2122,6 +2128,7 @@ document.addEventListener("click",async ev=>{
     case"backup":openSettings();break;
     case"closeb":S.edit=null;S.pendingImport=null;S.hevy=null;renderSheet();break;
     case"export":await doExport(t);break;
+    case"exphotos":S.expPhotos=t.dataset.v==="1";rerenderSheetKeepScroll();break;
     case"doimport":await doImport(t);break;
     case"cancelimport":S.pendingImport=null;rerenderSheetKeepScroll();break;
     case"hevygo":await doHevyImport(t);break;
