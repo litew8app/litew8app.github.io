@@ -696,6 +696,7 @@ const BODY_DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden
 /* Exercise thumbnails: a crop of the muscle map with the exercise's main muscle lit.
    Photos (EX_PHOTOS: exercise id -> photo count, files in exercises/<id>/0.jpg, 1.jpg) are optional and shown in the detail view only. */
 const EX_PHOTOS={"abductor":2,"abmachine":2,"abwheel":2,"adductor":2,"arnold":2,"assistdip":2,"assistpull":2,"backext":2,"bayesian":2,"bbcurl":2,"bbrdl":2,"bbrow":2,"beltsquat":2,"bench":2,"benchdip":2,"bentrow":2,"bicycle":2,"bridge":2,"bss":2,"bulgsplit":2,"cablecrunch":2,"cablecurl":2,"cablefly":2,"cablelat":2,"cableohext":2,"cablepress":2,"cablerear":2,"cablerow":2,"cableuprow":2,"calfraise":2,"calfseat":2,"calfstand":2,"cgbench":2,"cglpd":2,"chestdip":2,"chinup":2,"conccurl":2,"crunch":2,"cstbar":2,"dbbench":2,"dbcurl":2,"dbfly":2,"dbpress":2,"dbrdl":2,"dbrow":2,"dbshrug":2,"deadbug":2,"deadhang":2,"deadlift":2,"declbench":2,"declcrunch":2,"decldb":2,"declsitup":2,"diamond":2,"dips":2,"donkey":2,"ezcurl":2,"facepull":2,"farmer":2,"ffess":2,"frontraise":2,"frontsquat":2,"fsquat":2,"ghr":2,"goblet":2,"goodmorning":2,"hack":2,"hammer":2,"hammercurl":2,"hangleg":2,"hipabduct":2,"hipadduct":2,"hipthrust":2,"hkr":2,"hlfly":2,"hlr":2,"hsdecl":2,"hsinc":2,"hspull":2,"hyperext":2,"incbench":2,"inccurl":2,"incdb":2,"incdbfly":2,"inclinecurl":2,"invrow":2,"jmpress":2,"kickback":2,"kickglute":2,"landmine":2,"lateral":2,"lateralraise":2,"latpd":2,"legcurl":2,"legext":2,"legpress":2,"legraise":2,"lpcalf":2,"lunge":2,"lyingcurl":2,"mchest":2,"meadows":2,"mhipthrust":2,"mincchest":2,"mlat":2,"mpreacher":2,"mrow":2,"mshoulder":2,"mshrug":2,"mtriext":2,"ohext":2,"ohp":2,"overheadtri":2,"pallof":2,"pecdeck":2,"plank":2,"preacher":2,"pulldown":2,"pullover":2,"pullthru":2,"pullup":2,"pushdown":2,"pushup":2,"rdl":2,"reardelt":2,"rearraise":2,"revcurl":2,"revhack":2,"revhyper":2,"revlunge":2,"revpec":2,"revpush":2,"revwrist":2,"ropehammer":2,"ropepush":2,"sacrow":2,"salpd":2,"sealrow":2,"seatedcalf":2,"seatedcurl":2,"seateddip":2,"shrug":2,"sissy":2,"skull":2,"skullcrusher":2,"slcalf":2,"sllegpress":2,"slrdl":2,"smithbench":2,"smithcalf":2,"smithhip":2,"smithinc":2,"smithohp":2,"smithshrug":2,"smithsquat":2,"smithuprow":2,"spider":2,"splitsquat":2,"squat":2,"standcurl":2,"stepup":2,"straightarm":2,"straightarmpd":2,"tbar":2,"triceppd":2,"twist":2,"uglpd":2,"uprow":2,"woodchop":2,"wristcurl":2};
+const PICK_CHIPS=Object.keys(MUSCLES).filter(m=>m!=="neck_back").map(m=>m==="neck_front"?"neck":m);
 const THUMB_VIEW={chest:["front",30],front_delts:["front",20],side_delts:["front",20],biceps:["front",60],forearms:["front",110],abs:["front",90],obliques:["front",90],adductors:["front",250],quads:["front",250],calves:["front",270],
   traps:["back",20],neck_front:["front",0],neck_back:["back",0],rear_delts:["back",20],triceps:["back",50],lats:["back",50],upper_back:["back",40],lower_back:["back",120],glutes:["back",170],hamstrings:["back",230]};
 const _thumbCache={};
@@ -1625,12 +1626,13 @@ function swapListHTML(exId){
 function sheetPicker(){
   const p=S.layer;const q=(p.q||"").toLowerCase();
   const all=LIB.concat(S.profile.custom||[]);
-  const list=all.filter(e=>exMatch(e.name,q)&&(!p.m||(p.m==="cardio"?e.cardio:(e.p.includes(p.m)||e.s.includes(p.m)))));
-  if(p.m)list.sort((a,b)=>(b.p.includes(p.m)?1:0)-(a.p.includes(p.m)?1:0));
+  const pmIs=m=>p.m==="neck"?m.startsWith("neck"):m===p.m; /* one "Neck" chip covers neck_front + neck_back */
+  const list=all.filter(e=>exMatch(e.name,q)&&(!p.m||(p.m==="cardio"?e.cardio:(e.p.some(pmIs)||e.s.some(pmIs)))));
+  if(p.m)list.sort((a,b)=>(b.p.some(pmIs)?1:0)-(a.p.some(pmIs)?1:0));
   return `<div class="sheet top2"><header class="sh-h"><button class="txt" data-act="closel">Back</button><h2>${p.swap!=null?"Swap exercise":"Add exercise"}</h2><span style="width:48px"></span></header>
   <div class="sh-b"><div class="inner">
   <input id="pk-q" placeholder="Search exercises" value="${esc(p.q||"")}" autocomplete="off">
-  <div class="chips"><button class="chip ${!p.m?"on":""}" data-act="pkm" data-m="">All</button><button class="chip ${p.m==="cardio"?"on":""}" data-act="pkm" data-m="cardio">Cardio</button>${Object.keys(MUSCLES).map(m=>`<button class="chip ${p.m===m?"on":""}" data-act="pkm" data-m="${m}">${MUSCLES[m]}</button>`).join("")}</div>
+  <div class="chips"><button class="chip ${!p.m?"on":""}" data-act="pkm" data-m="">All</button><button class="chip ${p.m==="cardio"?"on":""}" data-act="pkm" data-m="cardio">Cardio</button>${PICK_CHIPS.map(m=>`<button class="chip ${p.m===m?"on":""}" data-act="pkm" data-m="${m}">${MUSCLES[m]||"Neck"}</button>`).join("")}</div>
   ${p.swap!=null&&!q&&!p.m&&S.edit?.kind==="workout"&&S.edit.w.items[p.swap]?swapListHTML(S.edit.w.items[p.swap].ex):""}
   <div class="list" id="pk-list" style="gap:6px">${list.map(e=>`<button class="pick" data-act="pickex" data-ex="${e.id}"><span class="xt">${exThumb(e.id)}</span><span class="pk-t"><span>${esc(e.name)}</span><small>${e.cardio?"Cardio · distance & time":e.p.map(m=>MUSCLES[m]).join(", ")}</small></span></button>`).join("")||`<div class="muted">No match. Create it below.</div>`}</div>
   <form class="card stack" id="customform"><div class="eyebrow">Create a custom exercise</div>
@@ -1674,7 +1676,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-10.7";
+const APP_VERSION="2026-12-10.8";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}

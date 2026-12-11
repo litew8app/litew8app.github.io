@@ -209,6 +209,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   any custom exercise still using it into neck_front (on start and on import).
   Shrugs deliberately do NOT count toward neck_back (Shane asked; Conley 1997 found shrugs/deadlifts didn't grow the neck,
   only direct extensions did). The upper traps already light up for shrugs. Shane can still choose to add it.
+  The exercise picker shows ONE "Neck" chip (`PICK_CHIPS`; filter value "neck" matches both keys, Shane's call).
   The weekly summary's "Needs attention" list skips both neck keys unless trained the week before (most people never train neck).
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
