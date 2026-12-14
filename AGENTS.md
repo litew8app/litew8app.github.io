@@ -91,7 +91,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   backups/exports). After workouts/stats/routine changes the app PUTs `data/setrep-data.json` (numbers only, no
   photos) to the PRIVATE repo Shanedwyer312/workout-data and reads `reports/latest.md` back to show on the Week tab.
   The weekly report itself is written by a scheduled Claude task following workout-data's AGENTS.md.
-- My goals (2026-12-13): Settings → My goals (`goalsCardHTML()`), stored as `S.profile.goals` {main, focus[≤3], days,
+- My goals (2026-12-13): Settings → My goals (`goalsCardHTML()`, drawn by social.js right under the AI weekly report switch, so signed-in only), stored as `S.profile.goals` {main, focus[≤3], days,
   avoid ≤200 chars}, saved/backed up with the profile, never shown to friends. `syncPayload()` sends it as `goals`
   {main, focus, daysPerWeek, avoid} for the AI weekly report (rules for using it: workout-data's AGENTS.md).
 - Cardio (2026-12-03): `CARDIO_LIB` entries (`cd_run`, `cd_walk`, `cd_bike`… `cd_other`) in LIB with `cardio:true` and

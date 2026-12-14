@@ -1676,7 +1676,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-13.2";
+const APP_VERSION="2026-12-13.3";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1718,7 +1718,6 @@ function sheetBackup(){
   <div class="card stack" style="gap:10px"><div class="row between"><div class="eyebrow">Body</div>
     <div class="seg" role="group" aria-label="Body">${[["m","Male"],["f","Female"]].map(([k,l])=>`<button data-act="sex" data-v="${k}" class="${(S.profile.sex||"m")===k?"on":""}">${l}</button>`).join("")}</div></div>
     <div class="muted" style="font-size:13px">Picks the body on your muscle map and summaries, and tells your AI weekly report.</div></div>
-  ${goalsCardHTML()}
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>

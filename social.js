@@ -1672,7 +1672,7 @@
         <div class="muted" style="font-size:14px">Sign in to back up to the cloud, share workouts with friends, and get the AI weekly report.</div>
         <button class="btn" data-s="open">Sign in or create an account</button></div>`;
     const p = st.profile;
-    return `${isOwner() ? reviewCard() : ""}${shareCard()}${pushCard()}${aiCard()}${backupCard()}
+    return `${isOwner() ? reviewCard() : ""}${shareCard()}${pushCard()}${aiCard()}${typeof goalsCardHTML === "function" ? goalsCardHTML() : ""}${backupCard()}
           <div class="card stack" style="gap:6px"><div class="eyebrow">Account</div>
             <div class="soc-who">${avatar(st.user.uid, p.name, 48)}<span class="soc-whot"><b>${h(p.name)}</b> <span class="muted">@${h(p.username)}</span></span></div>
             <div>${photoButtons()}</div>
