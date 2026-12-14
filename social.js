@@ -591,7 +591,9 @@
         S.profile = {
           routines: byId(cur.routines, v.routines), custom: byId(cur.custom, v.custom),
           units: fresh ? (v.units || cur.units || "lb") : (cur.units || "lb"),
-          exSettings: Object.assign({}, v.exSettings || {}, cur.exSettings || {})
+          exSettings: Object.assign({}, v.exSettings || {}, cur.exSettings || {}),
+          ...(cur.sex || v.sex ? { sex: cur.sex || v.sex } : {}),
+          ...(cur.goals || v.goals ? { goals: cur.goals || v.goals } : {})
         };
         if (typeof saveProfile === "function") await saveProfile();
       }

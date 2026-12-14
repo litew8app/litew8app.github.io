@@ -94,7 +94,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .icon-btn{background:var(--surface);border:1px solid var(--line);border-radius:8px;width:36px;height:36px;display:grid;place-items:center}
 .top .icon-btn{width:40px;height:40px;border-radius:10px;background:var(--raise);color:var(--fg);padding:0}
 .top .icon-btn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-input,select{font:inherit;color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
 label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -1676,7 +1676,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-11.1";
+const APP_VERSION="2026-12-13.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1685,6 +1685,28 @@ function setTheme(t){try{localStorage.setItem(LS_PREFIX+"theme",t)}catch(e){}
   const light=t==="light"||(t==="auto"&&!matchMedia("(prefers-color-scheme:dark)").matches);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=light?"#e9ecef":"#0d0f12"}
 function openSettings(){S.edit={kind:"backup"};S.confirm=null;S.pendingImport=null;S.expPhotos=false;renderSheet();try{window.Social&&Social.onSettings&&Social.onSettings()}catch(e){}}
+/* ---------- my goals (tells the AI weekly report) ---------- */
+const GOAL_MAIN=["Build muscle","Get stronger","Lose fat","General fitness"];
+const GOAL_FOCUS=["Chest","Back","Lats","Shoulders","Arms","Abs","Glutes","Legs"];
+const GOAL_MAX_FOCUS=3,GOAL_MAX_AVOID=200;
+function goalsData(){const g=S.profile.goals||{};const o={};
+  if(g.main)o.main=g.main;if((g.focus||[]).length)o.focus=g.focus.slice(0,GOAL_MAX_FOCUS);if(g.days)o.daysPerWeek=g.days;
+  const a=String(g.avoid||"").trim().slice(0,GOAL_MAX_AVOID);if(a)o.avoid=a;return Object.keys(o).length?o:null}
+function goalsCardHTML(){
+  const g=S.profile.goals||{},focus=g.focus||[];
+  const chips=(k,list,on)=>`<div class="chips">${list.map(v=>`<button class="chip goal ${on(v)?"on":""}" data-act="goal" data-k="${k}" data-v="${v}" aria-pressed="${on(v)}">${v}</button>`).join("")}</div>`;
+  return `<div class="card stack" style="gap:10px" id="goals-card"><div class="eyebrow">My goals</div>
+    <div class="muted" style="font-size:13px">All optional. Used by your AI weekly report. Shane, who runs the reports, can see what you enter.</div>
+    <div style="font-size:14px">Main goal</div>${chips("main",GOAL_MAIN,v=>g.main===v)}
+    <div style="font-size:14px">Muscles to focus on (up to ${GOAL_MAX_FOCUS})</div>${chips("focus",GOAL_FOCUS,v=>focus.includes(v))}
+    <div style="font-size:14px">Days per week</div>${chips("days",[1,2,3,4,5,6,7],v=>g.days===v)}
+    <label>Anything to avoid or go easy on?<textarea id="goal-avoid" rows="3" maxlength="${GOAL_MAX_AVOID}" placeholder="Example: no deadlifts, bad lower back">${esc(g.avoid||"")}</textarea></label>
+  </div>`;
+}
+function tapGoal(k,v){const g=S.profile.goals=S.profile.goals||{};
+  if(k==="focus"){const f=g.focus||[];if(f.includes(v))g.focus=f.filter(x=>x!==v);else if(f.length>=GOAL_MAX_FOCUS){toast(`Pick up to ${GOAL_MAX_FOCUS}. Tap one to remove it first.`);return false}else g.focus=f.concat(v)}
+  else{const val=k==="days"?Number(v):v;if(g[k]===val)delete g[k];else g[k]=val}
+  return true}
 function sheetBackup(){
   const p=S.pendingImport;
   const last=S.lastExport?new Date(S.lastExport).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):null;
@@ -1696,6 +1718,7 @@ function sheetBackup(){
   <div class="card stack" style="gap:10px"><div class="row between"><div class="eyebrow">Body</div>
     <div class="seg" role="group" aria-label="Body">${[["m","Male"],["f","Female"]].map(([k,l])=>`<button data-act="sex" data-v="${k}" class="${(S.profile.sex||"m")===k?"on":""}">${l}</button>`).join("")}</div></div>
     <div class="muted" style="font-size:13px">Picks the body on your muscle map and summaries, and tells your AI weekly report.</div></div>
+  ${goalsCardHTML()}
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>
@@ -1969,6 +1992,7 @@ async function gh(path,opt={}){
 function syncPayload(){
   const ex=exMap(),tops=topWeights();
   return{app:"setrep",version:2,updated:new Date().toISOString(),units:U(),sex:S.profile.sex==="f"?"female":S.profile.sex==="m"?"male":"not set",
+    ...(goalsData()?{goals:goalsData()}:{}),
     muscleScoring:"Each set counts primary 1 / secondary 0.5, times the set's intensity (1.0 = 90%+ of his 8-week top weight on that exercise, 0.8 = 70-90%, 0.5 = lighter, 0.7 = bodyweight; x0.8 for 1-3 reps). Weight 0 with bodyweight:true = bodyweight set.",
     routines:(S.profile.routines||[]).map(r=>({name:r.name,exercises:(r.items||[]).map(i=>({exercise:exName(i.ex),sets:i.sets}))})),
     exerciseSettings:Object.fromEntries(Object.keys(S.profile.exSettings||{}).map(k=>[exName(k),exSet(k)])),
@@ -2065,7 +2089,7 @@ function reportCardHTML(){
 }
 function sheetReport(){
   return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closereport">Done</button><h2>Weekly report</h2><span class="muted num" style="font-size:12px;min-width:48px;text-align:right">${fmtShort(S.report.date)}</span></header>
-  <div class="sh-b"><div class="inner report">${mdToHTML(S.report.text)}</div></div></div>`;
+  <div class="sh-b"><div class="inner report">${mdToHTML(S.report.text)}${goalsData()?"":`<button class="btn quiet" data-act="goalsopen">Set your goals for better reports</button>`}</div></div></div>`;
 }
 
 /* ---------- render ---------- */
@@ -2123,6 +2147,8 @@ document.addEventListener("click",async ev=>{
   switch(a){
     case"tab":S.tab=d.t;S.confirm=null;try{localStorage.setItem(LS_PREFIX+"tab",d.t)}catch(e){}render();window.scrollTo(0,0);break;
     case"theme":setTheme(d.t);renderSheet();render();break;
+    case"goal":if(tapGoal(d.k,d.v)){rerenderSheetKeepScroll();await saveProfile()}break;
+    case"goalsopen":openSettings();$("#goals-card")?.scrollIntoView();break;
     case"sex":S.profile.sex=d.v;applyBody();await saveProfile();renderSheet();render();break;
     case"welcome":S.edit=null;renderSheet();openWelcome();break;
     case"backup":openSettings();break;
@@ -2206,6 +2232,7 @@ document.addEventListener("click",async ev=>{
   }
 });
 document.addEventListener("input",ev=>{
+  if(ev.target.id==="goal-avoid"){(S.profile.goals=S.profile.goals||{}).avoid=ev.target.value;return}
   const el=ev.target;
   if(el.id==="pk-q"){S.layer.q=el.value;const pos=el.selectionStart;renderLayer();const n=$("#pk-q");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}return}
   if(!S.edit)return;
@@ -2218,6 +2245,7 @@ document.addEventListener("input",ev=>{
   }
 });
 document.addEventListener("change",ev=>{
+  if(ev.target.id==="goal-avoid"){(S.profile.goals=S.profile.goals||{}).avoid=ev.target.value;saveProfile();return}
   if(ev.target.id==="imp-file"&&ev.target.files[0]){readImport(ev.target.files[0]);return}
   if(ev.target.id==="hevy-file"&&ev.target.files[0]){readHevyFile(ev.target.files[0]);return}
   if(ev.target.dataset&&ev.target.dataset.hx!=null&&S.hevy){const e=S.hevy.ex[+ev.target.dataset.hx];e.map=ev.target.value;if(e.map==="new"&&!e.muscle)e.muscle=impGuess(e.name);rerenderSheetKeepScroll();return}
@@ -2286,7 +2314,7 @@ render();
   window.addEventListener("online",()=>queueSync(1000));
   let got=0;const ready=()=>{if(++got>=2&&S.status==="loading"){S.status="ok";render();bootWkdocs();setTimeout(maybeWelcome,600)}};
   const onErr=()=>{toast("Couldn't read saved data on this phone.")};
-  S.pref.onSnapshot(s=>{if(s.exists){const d=s.data();S.profile={routines:d.routines||[],custom:d.custom||[],units:d.units||"lb",exSettings:d.exSettings||{},...(d.sex?{sex:d.sex}:{})};applyBody()}ready();if(S.status==="ok"&&!S.edit)render()},onErr);
+  S.pref.onSnapshot(s=>{if(s.exists){const d=s.data();S.profile={routines:d.routines||[],custom:d.custom||[],units:d.units||"lb",exSettings:d.exSettings||{},...(d.sex?{sex:d.sex}:{}),...(d.goals?{goals:d.goals}:{})};applyBody()}ready();if(S.status==="ok"&&!S.edit)render()},onErr);
   S.wcol.orderBy("date","desc").limit(1000).onSnapshot(q=>{S.workouts=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date===b.date?(b.created||0)-(a.created||0):(a.date<b.date?1:-1));ready();if(S.status==="ok")renderView()},onErr);
   S.scol.onSnapshot(q=>{S.stats=q.docs.map(d=>d.data());if(S.status==="ok")renderView()},onErr);
   S.phcol.onSnapshot(async q=>{
