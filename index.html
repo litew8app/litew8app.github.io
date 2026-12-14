@@ -1676,7 +1676,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-13.1";
+const APP_VERSION="2026-12-13.2";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1696,7 +1696,7 @@ function goalsCardHTML(){
   const g=S.profile.goals||{},focus=g.focus||[];
   const chips=(k,list,on)=>`<div class="chips">${list.map(v=>`<button class="chip goal ${on(v)?"on":""}" data-act="goal" data-k="${k}" data-v="${v}" aria-pressed="${on(v)}">${v}</button>`).join("")}</div>`;
   return `<div class="card stack" style="gap:10px" id="goals-card"><div class="eyebrow">My goals</div>
-    <div class="muted" style="font-size:13px">All optional. Used by your AI weekly report. Shane, who runs the reports, can see what you enter.</div>
+    <div class="muted" style="font-size:13px">All optional. Used by your AI weekly report.</div>
     <div style="font-size:14px">Main goal</div>${chips("main",GOAL_MAIN,v=>g.main===v)}
     <div style="font-size:14px">Muscles to focus on (up to ${GOAL_MAX_FOCUS})</div>${chips("focus",GOAL_FOCUS,v=>focus.includes(v))}
     <div style="font-size:14px">Days per week</div>${chips("days",[1,2,3,4,5,6,7],v=>g.days===v)}
