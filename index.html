@@ -350,6 +350,12 @@ html.x-inter .tabs button,html.x-inter .eyebrow,html.x-inter .bodies figcaption,
 html .wk .t,html .ex-name,html .datepill,html .sets input:not(:placeholder-shown),html .cmphead b{font-weight:500}
 html .btn,html .txt,html .fillpill,html .mk,html .chip.pr{font-weight:600}
 html .chip,html label,html .eyebrow,html .seg button,html .statline span,html .sets .hd,html .coach .ch b,html .bodies figcaption,html th{font-weight:500}
+/* Social/feed weights (2026-12-15): social.js uses plain <b> for names and exercise names; make those medium, author names semibold */
+html b,html strong{font-weight:500}
+html .brand b{font-weight:inherit}
+html .soc-feed .xp-h b,html #social-sheet .soc-who b{font-weight:600}
+html .soc-feed .xp-copy,html .soc-feed .xtabs>[data-s="ftab"],html #social-sheet .soc-err{font-weight:500}
+html .soc-feed .xtabs>[data-s="ftab"].on,html .soc-feed .soc-react.on .num,html #social-sheet .soc-user,html #social-sheet .soc-big,html #social-sheet .soc-win,html #social-sheet .soc-tag,html .soc-av,html .soc-feed .soc-cgif,html #soc-crop .cr-top [data-cr="save"]{font-weight:600}
 </style>
 
 <div class="wrap">
@@ -1724,7 +1730,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-15.4";
+const APP_VERSION="2026-12-15.5";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
