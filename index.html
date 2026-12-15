@@ -4,6 +4,8 @@
 <link rel="icon" href="icons/icon-192-v3.png">
 <link rel="apple-touch-icon" href="icons/icon-192-v3.png">
 <meta name="theme-color" content="#0d0f12">
+<script>/* Inter tuning only where there is no San Francisco (Apple devices get the real thing) */
+try{var u=navigator.userAgent||"";if(!(/iPhone|iPad|iPod|Macintosh/.test(u)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)))document.documentElement.classList.add("x-inter")}catch(e){}</script>
 <script>/* theme: "dark" (default), "light", or "auto" (match the phone). Set before anything draws, so there's no flash. */
 (function(){try{var t=localStorage.getItem((/\/beta\//.test(location.pathname)?"setrep-beta.":"setrep.")+"theme");
 if(t==="light")document.documentElement.setAttribute("data-theme","light");else if(t==="auto")document.documentElement.removeAttribute("data-theme");
@@ -20,11 +22,7 @@ var light=t==="light"||(t==="auto"&&!matchMedia("(prefers-color-scheme:dark)").m
 @font-face{font-family:"Figtree";font-weight:700;font-display:swap;src:url(fonts/figtree-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Mono";font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Mono";font-weight:600;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Inter";font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:"Inter";font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"Inter";font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Inter";font-weight:700;font-display:swap;src:url(fonts/inter-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Inter";font-weight:800;font-display:swap;src:url(fonts/inter-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:100 900;font-style:normal;font-display:swap;src:url(fonts/inter-var-opsz-latin.woff2) format("woff2-variations"),url(fonts/inter-var-opsz-latin.woff2) format("woff2")}
 </style>
 </head><body>
 <style>
@@ -313,8 +311,8 @@ td{padding:8px 6px;border-bottom:1px solid var(--line);font-family:var(--f-num);
 :root{--f-display:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;--f-body:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;--f-num:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif}
 html:root[data-theme="dark"]{--bg:#000; --surface:#1c1c1e; --raise:#1c1c1e; --line:#2c2c2e; --fg:#fff; --muted:#98989f; --card-bg:#000; --r:14px; --body-w:400; --frost:rgba(0,0,0,.72); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}
 @media (prefers-color-scheme:dark){html:root:not([data-theme]){--bg:#000; --surface:#1c1c1e; --raise:#1c1c1e; --line:#2c2c2e; --fg:#fff; --muted:#98989f; --card-bg:#000; --r:14px; --body-w:400; --frost:rgba(0,0,0,.72); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}}
-html h1,html h2,html h3{text-transform:none;letter-spacing:-.022em;font-weight:700}
-html .brand{letter-spacing:-.01em;font-weight:800}
+html h1,html h2,html h3{text-transform:none;letter-spacing:0;font-weight:700}
+html .brand{letter-spacing:0;font-weight:800}
 html #soc-pick .em-h,
 html .wl h2,
 html .eyebrow,
@@ -327,7 +325,7 @@ html .xphoto .xl,
 html .wname,
 html th{text-transform:none;letter-spacing:0}
 html .eyebrow{font-size:13px;font-weight:600}
-html .weekbar .lbl strong,html .wname{letter-spacing:-.02em;font-weight:700}
+html .weekbar .lbl strong,html .wname{letter-spacing:0;font-weight:700}
 html .statline span,html .sets .hd,html .coach .ch b{font-size:12px;font-weight:600;color:var(--muted)}
 html .bodies figcaption{font-size:13px;font-weight:600}
 html .tabs button{font-size:10px;font-weight:500}
@@ -341,6 +339,13 @@ html:root[data-theme="dark"] .tabs{border-top:.5px solid #2c2c2e}
 @media (prefers-color-scheme:dark){html:root:not([data-theme]) .tabs{border-top:.5px solid #2c2c2e}}
 html:root[data-theme="dark"] .tabs button.on svg{background:transparent}
 @media (prefers-color-scheme:dark){html:root:not([data-theme]) .tabs button.on svg{background:transparent}}
+/* Inter-as-San-Francisco (non-Apple devices only). Method: SF switches from "Text" to "Display" shapes with size and tracks tighter as it grows;
+   Inter 4's optical-size axis (opsz 14-32) does the same job. Starting points from nanxstats/inter-optical-sizing (hand-matched to SF at
+   12-80px) and Apple's HIG tracking table: body ~opsz 21, small labels ~15 with a hair of spacing, titles opsz 32 and almost no tracking at 600-700 weight. */
+html.x-inter{--f-display:"Inter",system-ui,sans-serif;--f-body:"Inter",system-ui,sans-serif;--f-num:"Inter",system-ui,sans-serif}
+html.x-inter body{font-variation-settings:"opsz" 21;font-optical-sizing:none}
+html.x-inter h1,html.x-inter h2,html.x-inter h3,html.x-inter .brand,html.x-inter .wname,html.x-inter .weekbar .lbl strong{font-variation-settings:"opsz" 32;letter-spacing:-.005em}
+html.x-inter .tabs button,html.x-inter .eyebrow,html.x-inter .bodies figcaption,html.x-inter .legend,html.x-inter .statline span,html.x-inter .sets .hd,html.x-inter .coach .ch b,html.x-inter label,html.x-inter .chip,html.x-inter th{font-variation-settings:"opsz" 15;letter-spacing:.005em}
 </style>
 
 <div class="wrap">
@@ -1715,7 +1720,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-15.2";
+const APP_VERSION="2026-12-15.3";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
