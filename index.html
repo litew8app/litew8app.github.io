@@ -312,7 +312,7 @@ td{padding:8px 6px;border-bottom:1px solid var(--line);font-family:var(--f-num);
 html:root[data-theme="dark"]{--bg:#000; --surface:#1c1c1e; --raise:#1c1c1e; --line:#2c2c2e; --fg:#fff; --muted:#98989f; --card-bg:#000; --r:14px; --body-w:400; --frost:rgba(0,0,0,.72); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}
 @media (prefers-color-scheme:dark){html:root:not([data-theme]){--bg:#000; --surface:#1c1c1e; --raise:#1c1c1e; --line:#2c2c2e; --fg:#fff; --muted:#98989f; --card-bg:#000; --r:14px; --body-w:400; --frost:rgba(0,0,0,.72); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}}
 html h1,html h2,html h3{text-transform:none;letter-spacing:0;font-weight:700}
-html .brand{letter-spacing:0;font-weight:800}
+html .brand{letter-spacing:0;font-weight:700}
 html #soc-pick .em-h,
 html .wl h2,
 html .eyebrow,
@@ -346,6 +346,10 @@ html.x-inter{--f-display:"Inter",system-ui,sans-serif;--f-body:"Inter",system-ui
 html.x-inter body{font-variation-settings:"opsz" 21;font-optical-sizing:none}
 html.x-inter h1,html.x-inter h2,html.x-inter h3,html.x-inter .brand,html.x-inter .wname,html.x-inter .weekbar .lbl strong{font-variation-settings:"opsz" 32;letter-spacing:-.005em}
 html.x-inter .tabs button,html.x-inter .eyebrow,html.x-inter .bodies figcaption,html.x-inter .legend,html.x-inter .statline span,html.x-inter .sets .hd,html.x-inter .coach .ch b,html.x-inter label,html.x-inter .chip,html.x-inter th{font-variation-settings:"opsz" 15;letter-spacing:.005em}
+/* Lighter weights (2026-12-15, Shane compared with the real Apple Music: page titles bold, everything else regular/medium; row titles are plain) */
+html .wk .t,html .ex-name,html .datepill,html .sets input:not(:placeholder-shown),html .cmphead b{font-weight:500}
+html .btn,html .txt,html .fillpill,html .mk,html .chip.pr{font-weight:600}
+html .chip,html label,html .eyebrow,html .seg button,html .statline span,html .sets .hd,html .coach .ch b,html .bodies figcaption,html th{font-weight:500}
 </style>
 
 <div class="wrap">
@@ -1720,7 +1724,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-15.3";
+const APP_VERSION="2026-12-15.4";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
