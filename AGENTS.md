@@ -177,8 +177,8 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   `--fg` #e7e9ea, `--muted` #8b9299 (a little lighter than X's #71767b), no purple page glow, no grain (`--grain:0`),
   frosted black bars. Buttons are flat purple pills (`.btn` radius 999px, 15px, no-wrap). This replaces the 2026-11-29
   glow look above. Body text 16px / line-height 1.5; dark mode body weight 500 (`--body-w`; light stays 400).
-- Apple Music look (2026-12-15, Shane picked option "C"): replaces the X "Lights out" dark palette above. Dark = black page, `--surface`/card #1c1c1e,
-  `--raise` #2c2c2e, `--line` #38383a, white text, `--muted` #98989f, purple kept (`--accent` #a283ff, buttons #7f58f5; red was rejected because it
+- Apple Music look (2026-12-15, Shane picked option "C"): replaces the X "Lights out" dark palette above. Dark = pure black page, cards and sheets (Apple Music has no gray panels; gray #1c1c1e only on buttons, inputs and pills),
+  `--surface`/`--raise` #1c1c1e, `--line` #2c2c2e, white text, `--muted` #98989f, purple kept (`--accent` #a283ff, buttons #7f58f5; red was rejected because it
   collides with the muscle-map heat colors and reads as an error). Type everywhere (all themes): system font first (San Francisco on iPhone/Mac),
   then bundled Inter (`fonts/inter-*.woff2`, OFL, in `sw.js` precache, CACHE v13); headings sentence-case bold, no uppercase labels, numbers in the
   same font (no mono). It is one block at the end of the main <style> ("Apple Music look"). Colors only apply to Dark / Match-phone-when-dark.
