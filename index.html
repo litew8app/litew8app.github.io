@@ -20,6 +20,11 @@ var light=t==="light"||(t==="auto"&&!matchMedia("(prefers-color-scheme:dark)").m
 @font-face{font-family:"Figtree";font-weight:700;font-display:swap;src:url(fonts/figtree-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Mono";font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Mono";font-weight:600;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:700;font-display:swap;src:url(fonts/inter-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:800;font-display:swap;src:url(fonts/inter-latin-800-normal.woff2) format("woff2")}
 </style>
 </head><body>
 <style>
@@ -302,6 +307,40 @@ td{padding:8px 6px;border-bottom:1px solid var(--line);font-family:var(--f-num);
   .tabs button{padding:5px 2px 6px;gap:1px;font-size:10px}
   .tabs button svg{padding:3px 12px}
 }
+/* ---------- Apple Music look (2026-12-15, Shane picked "C": Apple Music dark neutrals + type, keeps purple) ----------
+   Type applies in every theme; colors only in dark (Dark, or Match phone when the phone is dark). San Francisco is used
+   where it exists (iPhone/Mac); everywhere else Inter, bundled in fonts/. */
+:root{--f-display:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;--f-body:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;--f-num:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif}
+html:root[data-theme="dark"]{--bg:#000; --surface:#1c1c1e; --raise:#2c2c2e; --line:#38383a; --fg:#fff; --muted:#98989f; --card-bg:#1c1c1e; --r:14px; --body-w:400; --frost:rgba(28,28,30,.78); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]){--bg:#000; --surface:#1c1c1e; --raise:#2c2c2e; --line:#38383a; --fg:#fff; --muted:#98989f; --card-bg:#1c1c1e; --r:14px; --body-w:400; --frost:rgba(28,28,30,.78); --accent:#a283ff; --accent-fg:#fff; --btn-bg:#7f58f5;}}
+html h1,html h2,html h3{text-transform:none;letter-spacing:-.022em;font-weight:700}
+html .brand{letter-spacing:-.01em;font-weight:800}
+html #soc-pick .em-h,
+html .wl h2,
+html .eyebrow,
+html .weekbar .lbl strong,
+html .bodies figcaption,
+html .statline span,
+html .coach .ch b,
+html .sets .hd,
+html .xphoto .xl,
+html .wname,
+html th{text-transform:none;letter-spacing:0}
+html .eyebrow{font-size:13px;font-weight:600}
+html .weekbar .lbl strong,html .wname{letter-spacing:-.02em;font-weight:700}
+html .statline span,html .sets .hd,html .coach .ch b{font-size:12px;font-weight:600;color:var(--muted)}
+html .bodies figcaption{font-size:13px;font-weight:600}
+html .tabs button{font-size:10px;font-weight:500}
+html:root[data-theme="dark"] .sheet{background:#1c1c1e}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]) .sheet{background:#1c1c1e}}
+html:root[data-theme="dark"] .sh-h{background:rgba(28,28,30,.85)}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]) .sh-h{background:rgba(28,28,30,.85)}}
+html:root[data-theme="dark"] .bodypanel{background:radial-gradient(ellipse 60% 50% at 50% 42%,rgba(255,255,255,.06),transparent 72%)}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]) .bodypanel{background:radial-gradient(ellipse 60% 50% at 50% 42%,rgba(255,255,255,.06),transparent 72%)}}
+html:root[data-theme="dark"] .tabs{border-top:.5px solid rgba(84,84,88,.6)}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]) .tabs{border-top:.5px solid rgba(84,84,88,.6)}}
+html:root[data-theme="dark"] .tabs button.on svg{background:transparent}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]) .tabs button.on svg{background:transparent}}
 </style>
 
 <div class="wrap">
@@ -1676,7 +1715,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-13.3";
+const APP_VERSION="2026-12-15.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}

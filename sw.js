@@ -6,7 +6,7 @@
 // own "setrep-beta-" names and each copy only ever cleans up its own caches.
 const BETA = /\/beta\//.test(self.location.pathname);
 const P = BETA ? "setrep-beta-" : "setrep-";
-const CACHE = P + "v12";
+const CACHE = P + "v13";
 // Photo line-up files (vendor/, ~16 MB) live in their own cache that app updates don't wipe.
 // They're only downloaded the first time you compare photos. Bump this name only if vendor/ files change.
 const VENDOR_CACHE = P + "vendor-v1";
@@ -31,7 +31,12 @@ const FILES = [
   "fonts/figtree-latin-600-normal.woff2",
   "fonts/figtree-latin-700-normal.woff2",
   "fonts/ibm-plex-mono-latin-500-normal.woff2",
-  "fonts/ibm-plex-mono-latin-600-normal.woff2"
+  "fonts/ibm-plex-mono-latin-600-normal.woff2",
+  "fonts/inter-latin-400-normal.woff2",
+  "fonts/inter-latin-500-normal.woff2",
+  "fonts/inter-latin-600-normal.woff2",
+  "fonts/inter-latin-700-normal.woff2",
+  "fonts/inter-latin-800-normal.woff2"
 ];
 
 self.addEventListener("install", e => {

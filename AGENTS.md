@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-15
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -177,6 +177,11 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   `--fg` #e7e9ea, `--muted` #8b9299 (a little lighter than X's #71767b), no purple page glow, no grain (`--grain:0`),
   frosted black bars. Buttons are flat purple pills (`.btn` radius 999px, 15px, no-wrap). This replaces the 2026-11-29
   glow look above. Body text 16px / line-height 1.5; dark mode body weight 500 (`--body-w`; light stays 400).
+- Apple Music look (2026-12-15, Shane picked option "C"): replaces the X "Lights out" dark palette above. Dark = black page, `--surface`/card #1c1c1e,
+  `--raise` #2c2c2e, `--line` #38383a, white text, `--muted` #98989f, purple kept (`--accent` #a283ff, buttons #7f58f5; red was rejected because it
+  collides with the muscle-map heat colors and reads as an error). Type everywhere (all themes): system font first (San Francisco on iPhone/Mac),
+  then bundled Inter (`fonts/inter-*.woff2`, OFL, in `sw.js` precache, CACHE v13); headings sentence-case bold, no uppercase labels, numbers in the
+  same font (no mono). It is one block at the end of the main <style> ("Apple Music look"). Colors only apply to Dark / Match-phone-when-dark.
 - Polish pass (2026-12-04, beta first; Gemini's suggestions, reviewed): primary `.btn` = deeper purple gradient (#6d45f0→#5631d8)
   with WHITE text and a 1px top highlight, no outer glow (white on the lighter #8a63ff accent is too low-contrast; the
   light accent stays for links/tabs/chips). Theme (2026-12-04): Dark is the default (`data-theme="dark"` on <html>); Backup & look
