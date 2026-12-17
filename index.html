@@ -1734,7 +1734,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.5";
+const APP_VERSION="2026-12-17.6";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1778,6 +1778,7 @@ function sheetBackup(){
     <div class="muted" style="font-size:13px">Picks the body on your muscle map and summaries, and tells your AI weekly report.</div></div>
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
   ${NATIVE&&window.Native?Native.settingsHTML():""}
+  ${onAndroidWeb()?androidCardHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>
   <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your photos to a new phone. Progress photos are left out unless you switch them on below.</div>
@@ -2376,7 +2377,7 @@ render();
   window.addEventListener("online",()=>queueSync(1000));
   /* S.loaded: profile, workouts and stats have all really been read. Cloud backup waits for it; status "ok" alone can
      mean the 6-second fallback below gave up waiting, when the lists are still empty. */
-  const seen=new Set();const ready=k=>{seen.add(k);if(seen.size===3)S.loaded=true;if(S.loaded&&!S.booted){S.booted=true;S.status="ok";render();bootWkdocs();setTimeout(maybeWelcome,600)}};
+  const seen=new Set();const ready=k=>{seen.add(k);if(seen.size===3)S.loaded=true;if(S.loaded&&!S.booted){S.booted=true;S.status="ok";render();bootWkdocs();setTimeout(()=>{maybeWelcome();apkBanner()},600)}};
   let readErr=false;const onErr=()=>{readErr=true;toast("Couldn't read saved data on this phone.")};
   S.pref.onSnapshot(s=>{if(s.exists){const d=s.data();S.profile={routines:d.routines||[],custom:d.custom||[],units:d.units||"lb",exSettings:d.exSettings||{},...(d.sex?{sex:d.sex}:{}),...(d.goals?{goals:d.goals}:{})};applyBody()}ready("profile");if(S.status==="ok"&&!S.edit)render()},onErr);
   S.wcol.orderBy("date","desc").limit(1000).onSnapshot(q=>{S.workouts=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date===b.date?(b.created||0)-(a.created||0):(a.date<b.date?1:-1));ready("workouts");if(S.status==="ok")renderView()},onErr);
@@ -2409,6 +2410,23 @@ function wlPlatform(){const u=navigator.userAgent||"";
   return "desktop"}
 /* Always the newest Android app from the Releases page (native/). */
 const APK_URL="https://github.com/litew8app/litew8app.github.io/releases/latest/download/LITEW8.apk";
+/* Android app offer for people already using the web version on an Android phone: a Settings card, plus a banner that's gone for good once
+   tapped or closed. Never on iPhone, computers or inside the app itself. */
+const onAndroidWeb=()=>!NATIVE&&/Android/.test(navigator.userAgent||"");
+const synced=()=>!!(window.Social&&Social.syncing&&Social.syncing());
+function androidCardHTML(){return `<div class="card stack" style="gap:10px" id="apk-card"><div class="eyebrow">Android app</div>
+  <div class="muted" style="font-size:13px">LITEW8 is now a full Android app. It can add your Strava runs to your log and keeps itself updated. ${synced()?"Sign in there with this same account and your workouts come over.":"Your workouts move over through your account, so sign in here and turn on Cloud backup first."} Progress photos move with Export and Import, with photos set to Include.</div>
+  <a class="btn sm" href="${APK_URL}" data-apk style="display:flex;align-items:center;justify-content:center;text-decoration:none">Download the app</a>
+  <div class="muted" style="font-size:13px">Tap the file when it's downloaded. Android will warn you because it isn't from the Play Store.</div></div>`}
+function apkBanner(){
+  const k=LS_PREFIX+"apkban";let done=false;try{done=!!localStorage.getItem(k)}catch(e){}
+  if(!onAndroidWeb()||done||!S.workouts.length||document.getElementById("apkban")||document.getElementById("welcome"))return;
+  const top=document.querySelector("header.top");if(!top)return;
+  const el=document.createElement("div");el.id="apkban";el.className="notice row between";el.style.cssText="gap:10px;flex-wrap:nowrap;font-size:14px";
+  el.innerHTML=`<span style="flex:1">LITEW8 is now a full Android app.</span><button class="btn sm">See it</button><button class="txt" aria-label="Close">✕</button>`;
+  const[see,no]=el.querySelectorAll("button"),gone=()=>{try{localStorage.setItem(k,"1")}catch(e){}el.remove()};
+  no.onclick=gone;see.onclick=()=>{gone();openSettings();const c=document.getElementById("apk-card");if(c)c.scrollIntoView({block:"center"})};
+  top.after(el)}
 const WL_KEY=()=>LS_PREFIX+"welcomeSeen";
 function maybeWelcome(){
   if(isInstalled()||location.protocol==="file:")return;
