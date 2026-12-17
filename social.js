@@ -1481,7 +1481,7 @@
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   function pushState() {
-    if (native()) return window.Native ? Native.push.state : "unsupported";
+    if (native()) { const s = window.Native ? Native.push.state : "unsupported"; return s === "allowed" ? (lsGet(pushOnKey(), false) ? "on" : "off") : s; }
     if (!("serviceWorker" in navigator)) return "unsupported";
     if (isIOS() && !standalone()) return "install";
     if (!("PushManager" in window) || !("Notification" in window)) return isIOS() ? "update" : "unsupported";
@@ -2401,5 +2401,5 @@
   if (config && usedBefore) setTimeout(() => { if (!st.watching) start(); }, (typeof S !== "undefined" && S.tab === "feed") ? 0 : 1500);
 
   window.Social = { settingsHTML, syncing: backupOn, sharing: shareOn, androidPush: ANDROID,
-    open: () => { const b = document.querySelector('header.top [data-s="open"]'); if (b) b.click(); }, resubscribe: () => { if (st.user && st.profile && pushState() === "on") pushSubscribe(true).catch(() => {}); }, openNotes: () => { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
+    open: () => { const b = document.querySelector('header.top [data-s="open"]'); if (b) b.click(); }, repaint: () => { if (st.user && st.profile) paint(); }, resubscribe: () => { if (st.user && st.profile && pushState() === "on") pushSubscribe(true).catch(() => {}); }, openNotes: () => { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
 })();

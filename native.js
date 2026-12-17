@@ -171,8 +171,9 @@
 
   /* ---------- notifications (social.js calls these) ---------- */
   const push = {
-    get state() { const c = Social.androidPush; return !c ? "unsupported" : n.push.denied ? "denied" : n.push.allowed && get("pushon", false) ? "on" : "off"; },
-    async refresh() { try { const s = await Push.status(); n.push = s; if (s.openNotes) notes(); } catch (e) {} },
+    // What the phone allows. Whether this account turned it on is social.js's to know (pushOnKey).
+    get state() { return !Social.androidPush || !n.push.known ? "unsupported" : n.push.denied ? "denied" : n.push.allowed ? "allowed" : "off"; },
+    async refresh() { try { const s = await Push.status(); n.push = { ...s, known: true }; if (window.Social && Social.repaint) Social.repaint(); if (s.openNotes) notes(); } catch (e) {} },
     async on(ask) { if (ask) { const r = await Push.ask(); await push.refresh(); if (!r.allowed) return null; } return (await Push.token(Social.androidPush)).token; }
   };
   function notes() { const go = k => { if (window.Social && Social.openNotes) Social.openNotes(); else if (k < 40) setTimeout(() => go(k + 1), 250); }; go(0); }
