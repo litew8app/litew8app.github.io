@@ -1,13 +1,15 @@
-# AGENTS.md — workout-log (public)
+# AGENTS.md — LITEW8 (public repo litew8app.github.io)
 
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-17
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
-Shanedwyer312/workout-log) holds Shane's personal workout tracker, a rebuild of the old BodySpace app he misses.
+Shanedwyer312/workout-log) holds LITEW8, a workout tracker Shane built as a
+rebuild of the old BodySpace app he misses. It started as his personal tracker; since 2026-12-03 his friends use it too, with accounts,
+a feed and challenges. Shane is on Android; most of his friends are on iPhone.
 The app is called **LITEW8** (all caps, said "lightweight", the Ronnie Coleman "light weight, baby!" line). Renamed
 2026-12-04 from SetRep, because SetRep is an existing workout app; before that it was Iron Log. Shane knows "Lightweight"
 is also taken by other trackers (people may search the spoken name) and chose LITEW8 anyway.
@@ -44,18 +46,28 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 
 ## Current state
 ### What it does today
-- Workout logging and saved routines
-- Body stats
-- Progress photos (with side-by-side compare, auto line-up, and share)
-- Machine swap mid-workout, and a shareable "Workout done" summary card
-- A weekly muscle map, colored by effective sets per muscle (weighted by how heavy each set was)
+Six bottom tabs: Week, Log, Feed, Routines, Stats, Photos. Friends, the notifications bell and Settings are icons in the top bar.
+Everything except the social features works offline and without an account.
+- **Logging:** sets of weight × reps, bodyweight sets, assisted and timed exercises, cardio (distance + time), machine swap
+  mid-workout. 167 built-in lifts plus 12 cardio types, and custom exercises.
+- **Coach:** a target for each exercise from its own rep range and progression style, PR / REP marks, stall check.
+- **Routines:** saved routines, shareable routine image, import from a friend, Hevy / Strong CSV import of past workouts.
+- **Week:** muscle map (male or female figure) colored by effective sets, weekly summary image, past summaries and
+  compare, AI weekly report.
+- **Body:** body stats, progress photos with side-by-side compare and auto line-up.
+- **Sharing:** "Workout done" summary card through the phone's share menu.
+- **Social (needs an account):** friends by username, profiles with photos and milestones, feed with emoji reactions, comments and
+  GIFs, challenges, notifications bell, phone push notifications, cloud backup, personal goals for the AI report.
+- **Backup:** export / import of one JSON file, progress photos optional. Cloud backup never includes progress photos.
 
 ### Current stage: web app first
 - The repo is public and served by GitHub Pages (built by `.github/workflows/pages.yml`) at
   https://litew8app.github.io/ — every push updates it within a minute or two. (Until 2026-12-04 it was
   shanedwyer312.github.io/workout-log/; GitHub does not redirect Pages after a repo transfer, and phone data is tied
   to the address, so users moved over with Export → Import / cloud backup.)
-- Shane uses it on his phone via Chrome → "Add to Home screen".
+- Shane uses it on his Android phone via Chrome → "Add to Home screen". iPhone friends add it from Safari.
+- No native app exists yet, Android or iOS: no Capacitor project, `package.json` or build step in this repo.
+- Live version: 2026-12-15.5. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
 
 ## How it's built
 - Files: `index.html` (the app), `social.js` (social features, see Social), `sw.js` (offline copy; bump `CACHE` name when adding files to it),
@@ -111,7 +123,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   To promote one of Shane's custom exercises into `LIB`, add the entry plus its name(s) to `LIB_ALIASES`;
   `mergeCustomIntoLib()` moves his matching custom exercise (workouts, routines, settings) over on next app start
   and on import, so history stays attached and nothing double counts.
-  The library has ~160 exercises (heavy on machines/cables, lats and legs). Picker search uses `exMatch()`:
+  The library has 167 lifts (heavy on machines/cables, lats and legs) plus 12 cardio types. Picker search uses `exMatch()`:
   every word must match and gym shorthand works (`EX_SYN`: db, bb, hs, rdl, ohp, lpd…).
   Bodyweight lifts (no weight) are tracked by reps: the coach's stall check uses total reps for them.
 - Machine swap (⇄ on an exercise): `swapCandidates()` ranks stand-ins by shared main muscles, same movement
@@ -169,7 +181,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   everyone, vs. sex-based defaults). Research says hypertrophy response is similar by sex; women gain relatively more
   upper-body strength and recover faster between sets (Roberts 2020; PeerJ 2025). The dark "sculpted"
   look (shading, glow, heat colors) is all CSS/SVG styling in `index.html`, separate from the shapes.
-- Look (2026-11-29): dark theme has a purple glow + faint grain on the page, lit-edge cards, glowing buttons, frosted tab/top bars.
+- Look, history (2026-11-29 and 2026-12-04; dark colors and fonts replaced by the Apple Music look, next bullet): dark theme has a purple glow + faint grain on the page, lit-edge cards, glowing buttons, frosted tab/top bars.
   All driven by CSS variables (`--page-bg`, `--card-bg`, `--card-hi`, `--btn-bg`, `--btn-glow`, `--inset`, `--grain`, `--frost`)
   set in the two dark blocks; the light theme leaves them plain. Keep effects faint (gym lighting, battery, offline size).
   Dark mode = X "Lights out" style (2026-12-04, Shane reads X's dark mode most easily): pure black page and cards
@@ -182,7 +194,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   collides with the muscle-map heat colors and reads as an error). Type everywhere (all themes): system font first (San Francisco on iPhone/Mac),
   then bundled Inter (`fonts/inter-var-opsz-latin.woff2`, one variable file with weight + optical-size axes, OFL, in `sw.js` precache, CACHE v14). Inter is tuned to look like SF ONLY off Apple devices: a head script adds class `x-inter` to <html> unless the UA is iPhone/iPad/Mac, and the `html.x-inter` rules set `opsz` (body 21, small labels 15, titles 32) and tiny tracking, from nanxstats/inter-optical-sizing + Apple's HIG tracking table. On Apple devices the real SF is used untouched (never set opsz or manual tracking on it, SF tracks itself). Do NOT bundle SF Pro: Apple's license forbids embedding/redistributing it and this repo is public; headings sentence-case bold, no uppercase labels, numbers in the
   same font (no mono). It is one block at the end of the main <style> ("Apple Music look"). Colors only apply to Dark / Match-phone-when-dark.
-- Polish pass (2026-12-04, beta first; Gemini's suggestions, reviewed): primary `.btn` = deeper purple gradient (#6d45f0→#5631d8)
+- Polish pass (2026-12-04, beta first): primary `.btn` = deeper purple gradient (#6d45f0→#5631d8)
   with WHITE text and a 1px top highlight, no outer glow (white on the lighter #8a63ff accent is too low-contrast; the
   light accent stays for links/tabs/chips). Theme (2026-12-04): Dark is the default (`data-theme="dark"` on <html>); Backup & look
   screen → Look = Dark / Light / Match phone, saved per phone in localStorage `<prefix>theme`, applied by a tiny script in
@@ -226,10 +238,11 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
-  170 of 162 LIB exercises have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~11 MB total.
+  151 of the 167 lifts have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~11 MB total. (There are 170
+  photo folders; 19 use ids that aren't in LIB, so they never show.)
   `exPhotoHTML(id)` renders a tap-to-flip photo in the detail/history sheet. `sw.js` caches them in `EX_CACHE` (cache-first,
-  download-once, separate from app updates). 11 exercises have no photo match (Captain's Chair, Hammer Strength machines,
-  Low-to-High Cable Fly, Nordic, Pendlay Row, Pendulum Squat, Side Plank, Chest-Supported DB Row).
+  download-once, separate from app updates). 16 lifts have no photo: Captain's Chair, the Hammer
+  Strength machines, Low-to-High Cable Fly, Nordic, Pendlay Row, Pendulum Squat, Side Plank, Chest-Supported DB Row, and the 5 neck exercises.
 
 ## Live vs. beta (added 2026-12-03)
 - `.github/workflows/pages.yml` publishes the site: `main` → site root, `beta` branch → `/beta/`.
@@ -241,8 +254,8 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 - `sw.js`: each channel only deletes its own caches. Page loads ask GitHub for a newer copy but fall back to the
   saved copy after 2.5 s (weak gym signal). Only same-site files go through the service worker; Firebase never does.
 
-## Social (in progress, started 2026-12-03)
-Friends share workout numbers (never photos) inside SetRep. Most friends are on iPhone and use the web app from
+## Social (live since 2026-12-03)
+Friends share workout numbers (never progress photos) inside LITEW8. Most friends are on iPhone and use the web app from
 their Home Screen, so everything social must work in iOS Safari. Build phases: 1 prep (beta channel, social.js,
 rules, auto-publish) → 2 accounts (email + password, open sign-up) → 3 private cloud backup + restore →
 4 friends (add by username, requests) → 5 sharing (off by default; `needsSync` flag + pending-deletes list,
@@ -265,7 +278,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   sign in / create account (name, username, email, password), finish setup, account card with username.
   Profile + username happen in one batch.
   Network calls go through `realApi`; tests can swap in a fake with `window.__setrepSocialApi`.
-- Phase 3 (cloud backup) in social.js: on by default per account (Friends sheet → Cloud backup On/Off).
+- Phase 3 (cloud backup) in social.js: on by default per account (Settings → Cloud backup On/Off).
   `users/{uid}/backup/{key}` docs hold JSON text: `w_<id>` workouts, `s_<date>` body stats, `p` profile
   (routines, custom exercises, settings). Never photos. `runBackup()` compares local items with fingerprints of
   what THIS phone uploaded (localStorage `<prefix>bk:<uid>`) and sends only changes; deletes only for items this
@@ -288,7 +301,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   the other's name + username) and deletes the request in one batch. A dot on the Friends button = pending request.
 - Phases 5–6 (sharing + feed + reactions) in social.js.
   The feed is its own bottom tab ("Feed", `viewFeed()` in index.html → `Social.feedView()`); the Friends sheet
-  has tabs Friends / Challenges / Settings. Sharing is OFF by default (Settings → Share my workouts). While on, workouts from the last 60 days go to
+  is friends only (challenges live in the Feed tab, switches in Settings). Sharing is OFF by default (Settings → Share my workouts). While on, workouts from the last 60 days go to
   `users/{uid}/workouts/{workoutId}` as {date, created, name, units, items:[{ex, name, sets:[{w,r}], pr}]}
   (`feedShape()`; PR = best estimated max beats every earlier workout of that exercise). Same fingerprint
   approach as backup (localStorage `<prefix>sh:<uid>`); turning sharing off deletes everything shared.
@@ -332,7 +345,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   checks their sets (`checkChallenges()`) and marks done/missed; only the receiver can post a done one, and then
   their friends see a 🏆 card in the feed with real names and numbers. "Challenge" button per friend (Friends list, profiles).
   Where challenges live (2026-12-04, Shane's call): the Feed tab has a Feed | Challenges switch (`st.ftab`, `data-s="ftab"`);
-  the Friends sheet no longer has a Challenges tab (Friends | Settings). Every "Challenge" button closes the sheet and opens
+  the Friends sheet no longer has a Challenges tab. Every "Challenge" button closes the sheet and opens
   Feed → Challenges with the form filled in. New incoming challenges = dot on the Feed tab icon (`Social.feedDot()`, read by
   `renderTabs()`) and a count on the Challenges switch; the Friends-button dot is friend requests only. The form keeps what
   was typed when the feed redraws (paint() saves/restores #soc-chf fields).
@@ -411,8 +424,11 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   `usernames/` so each is taken once. Profiles (name, username) are readable by any member.
 
 ## Decisions & why
-- **Web app first, Android app later.** No build step: every push reaches his phone in a minute or two. Data moves over later with Export → Import.
-- **Name SetRep, repo name neutral, app ID permanent.** See "Name vs. app ID" above.
+- **Web app first, native app later.** No build step: every push reaches everyone's phone in a minute or two. Shane has stayed on the web
+  app because he pushes updates often (confirmed 2026-12-17). Data moves over later with Export → Import or cloud backup.
+- **Name LITEW8; internal names stay "setrep"; Android app ID and web address permanent.** See "Name vs. app ID" above.
+- **Free tiers only.** Shane doesn't want to pay for anything to run the app. That's why push goes through a GitHub job and profile photos sit in Firestore.
+- **Purple accent kept in the Apple Music look**, not Apple's red: red collides with the muscle-map heat colors. — 2026-12-15
 - **Muscle map scored by relative intensity, not raw pounds.** Hard sets build muscle similarly across loads; raw pounds would make legs always outscore arms. Details in "How it's built".
 - **A set with no weight = bodyweight set** (shown as "BW"), tracked by reps.
 - **Logging boxes show last time's numbers, not the target.** Shane found targets inside the boxes confusing; the target lives in the coach line.
@@ -428,13 +444,72 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 - **Supabase** — free projects pause after a week of low activity.
 - **Exercise library in the database** — would need signal to show exercises, and one tap could rename an exercise for everyone.
 
+- **Friend codes and invite-only sign-up** — usernames are more familiar; sign-up is open. — 2026-12-03
+- **Built-in GIF search (KLIPY)** — Shane doesn't want to sign up for a GIF service; keyboard, paste and saved GIFs cover it. — 2026-12-09
+- **Set tags, plate calculator, workout notes, supersets, year in review, leaderboards** — none appealed to Shane. — 2026-12-10
+- **Custom domain** — the free GitHub organization address was used instead. — 2026-12-04
+
 ## Open questions / next up
+- **Full iOS app** — being looked into since 2026-12-17. Nothing decided. See "iOS app" below.
+- **Strava** (raised 2026-12-17, undecided): the goal is that runs tracked in Strava get pulled in when LITEW8 opens and become a workout
+  post. Nothing is built.
+- **Update prompt on opening** for a native version, so frequent updates still reach people (asked 2026-12-17).
 - Progress-photo ghost overlay (planned after auto line-up).
 - Faster push: the GitHub job is every ~5 min (often later). Instant would need Cloud Functions on Firebase's Blaze plan
   (card on file; free allowance would likely cover it). Shane chose the free GitHub version for now.
 
+### iOS app (exploring, started 2026-12-17)
+Nothing is built or chosen. This section is facts, limits and open questions, so anyone can form their own view.
+
+**Facts about the app that affect an iOS build**
+- Plain HTML / CSS / JavaScript: `index.html` (~2,460 lines), `social.js` (~2,240 lines), `sw.js`. No framework, no bundler, no npm dependencies at runtime.
+- Files to ship inside an app: `vendor/` 22 MB (MediaPipe pose + Firebase 13.4.0), `exercises/` 11 MB.
+- It already runs on iPhone as a Home Screen web app, with Web Push (iOS 16.4+, Home Screen only).
+- Data sits in IndexedDB tied to the web address. A native app has its own storage, so existing users start empty there and bring data over by
+  cloud backup restore (no progress photos) or Export → Import (photos if "Include" is switched on).
+- Backend: Firebase Auth (email + password) and Firestore, free Spark plan, called from the browser SDK. No server of our own besides GitHub jobs.
+
+**Browser features the code uses that need checking or replacing inside a native shell**
+- Service worker (`sw.js`): offline copy, push display, app icon badge.
+- Web Push (`pushSubscribe()` in social.js, `tools/send-push.mjs`): a native iOS app uses Apple's push service (APNs) instead, so both the sign-up
+  and the sender change. Web users still need the current path.
+- Downloads by link (`a.download`, 3 places: backup export, saved images, share fallback) and `navigator.share` with files.
+- File pickers: progress photo, backup import, Hevy / Strong CSV, profile photo, GIF.
+- `CHANNEL` (live or beta) is read from the URL path. A native app has no `/beta/` path.
+- "Add to Home Screen" steps: `openWelcome()` / `wlPlatform()`, and `pushState()`, which tells an iPhone that isn't in standalone mode to install first.
+
+**Not in the app today, checked in the code 2026-12-17**
+- No in-app account deletion (only sign out).
+- No way to report a post or comment, or block a person. You can remove a friend and delete comments on your own workouts.
+- No privacy policy page.
+
+**Outside limits (checked 2026-12-17; re-check before relying on them)**
+- Apple Developer Program: $99 a year. Needed for TestFlight, the App Store and push. A free Apple account only signs builds that expire after 7 days,
+  on up to 3 of your own devices. (developer.apple.com/support/compare-memberships)
+- TestFlight: up to 10,000 outside testers; each build stops working after 90 days; a build for outside testers may need Apple's review.
+- App Store Review Guidelines: 4.2 an app must be more than a repackaged website; 1.2 apps with user posts need filtering, reporting, blocking
+  and contact info; 5.1.1(v) apps with accounts need in-app account deletion; 5.1.1(i) privacy policy; 2.5.2 no downloading code that
+  adds or changes features.
+- iOS builds need macOS and Xcode. GitHub's standard macOS runners are free for public repos, and this repo is public.
+- Capacitor 8 needs Xcode 26+ and Node 22+, and supports iOS 15+.
+
+**Constraints (Shane's)**
+- Free tiers only (see Decisions). Apple's $99 a year conflicts with this; Shane hasn't said whether he'd make an exception.
+- Windows PC, no build tools installed or run by him. He has an Android phone and an iPad Air.
+- Updates are frequent and should keep being easy to push.
+- The web app and everyone's data keep working. Progress photos stay on the phone unless the person exports or shares them. Logging works offline.
+- This repo is public: signing keys and certificates live only in GitHub Actions secrets.
+
+**Open**
+- Is the App Store the goal, or only getting it to friends (TestFlight)? Or is the web app enough?
+- Wrap the current web code, or rebuild natively? One codebase for web, Android and iOS, or separate ones?
+- How do frequent updates reach people, given guideline 2.5.2 and review times?
+- Pay the $99 a year?
+- iOS bundle ID: permanent once published, not chosen. (Android's is `com.shanedwyer.workoutlog`.)
+- What would a native app add for users: Apple Health, widgets, Apple Watch, Live Activities? Shane hasn't asked for any of these.
+
 ### The plan (Android app, later)
-- Android only. The goal is a standalone app installed on his phone, ideally as a downloadable APK.
+- The goal is a standalone app installed on his phone, ideally as a downloadable APK. Not started.
 - An AI agent should be able to keep making updates easily, the same way the setlist app works:
   the agent edits this repo and pushes, and the phone picks up the new version.
 - No build tools on Shane's PC (for example, GitHub Actions builds the APK on each push). Explain choices plainly.
@@ -449,5 +524,9 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   need Capacitor's Filesystem/Share plugins instead. Shane moves his data over with Export → Import.
 
 ## History
+- 2026-11-24 started as Iron Log, then SetRep. 2026-12-03 accounts, backup, friends, feed and challenges went live. 2026-12-04 renamed LITEW8 and
+  moved to the litew8app organization. 2026-12-08 bell and phone push. 2026-12-10 profile photos, researched coach defaults, neck. 2026-12-13 My goals.
+  2026-12-15 Apple Music look.
+
 `index.html` started as a Claude artifact that saved through Claude's artifact runtime. That was replaced with
 on-device storage (IndexedDB) plus Export/Import, and it now works fully offline.
