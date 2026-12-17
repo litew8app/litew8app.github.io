@@ -279,14 +279,21 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   sign in / create account (name, username, email, password), finish setup, account card with username.
   Profile + username happen in one batch.
   Network calls go through `realApi`; tests can swap in a fake with `window.__setrepSocialApi`.
-- Phase 3 (cloud backup) in social.js: on by default per account (Settings → Cloud backup On/Off).
-  `users/{uid}/backup/{key}` docs hold JSON text: `w_<id>` workouts, `s_<date>` body stats, `p` profile
-  (routines, custom exercises, settings). Never photos. `runBackup()` compares local items with fingerprints of
-  what THIS phone uploaded (localStorage `<prefix>bk:<uid>`) and sends only changes; deletes only for items this
-  phone uploaded. A phone's first backup auto-restores first (adds only, never removes or overwrites local
-  items), so a new/wiped phone gets its history back instead of overwriting the cloud. Manual "Restore from
-  cloud" does the same. index.html's `notify()` fires a `setrep:changed` event that schedules a backup; a phone
-  that has signed in before reconnects in the background on app start so backup runs without opening Friends.
+- Phase 3 (cloud backup) in social.js: on by default per account (Settings → Cloud backup On/Off). Never photos. Rewritten 2026-12-17
+  as a two-way SYNC, so one account works on several devices (web app + the coming Android app). `users/{uid}/backup/{key}` docs:
+  `w_<id>` workouts, `s_<date>` body stats, `p` profile (routines, custom exercises, settings), `set` {share, ai} switches; each is
+  {j: JSON text, at: server time}. A delete is a marker {del:true, at}, never a removed doc.
+  `runBackup()` = `pull()` then `push()`: on start, ~4 s after a change, when back on screen (over 60 s since the last one).
+  Pull reads only docs with `at` later than this device's cursor (`bkcur:`, 2 min overlap); the first run, Restore from cloud, or
+  missing items read everything. `bk:` = fingerprint both sides last agreed on, which says who changed: only the cloud → take it,
+  only here → send it, both → later edit wins (`stampDirty()` times, `bkdirty:`), edit beats delete. `p` is merged piece by piece
+  (`mergeProfile()`, base copy in `bkprof:`). The workout open on screen is left alone until it's closed.
+  **Never treat "missing here" as "deleted".** Deletes are sent only from the journal (`bkdel`, filled by index.html's `setrep:deleted`
+  event). The old code did, and since `S.status` became "ok" after 6 s even with nothing loaded, a slow start could wipe the cloud copy.
+  Now `S.loaded` (profile, workouts and stats all read) gates backup, sharing and reports. Importing a file fires `setrep:imported`
+  (full compare; cloud items not in the file come back). `bkwho` = whose data this is: signing in with another account pauses sync
+  until they tap "Use them with this account". Sharing and the AI report wait for the first sync (`caughtUp()`).
+  Tests: `python3 tests/sync/two_phones.py` and `tests/sync/slow_load.py` (pretend cloud, no Firebase). Run both after touching this.
 - AI weekly report for everyone (Shane's call 2026-12-03; on by default, switch in Friends). While on, social.js
   keeps `users/{uid}/report/input` = `syncPayload()` (last ~120 days, no photos) + `person` {name, username,
   isOwner}. The private workout-data repo's GitHub jobs copy every input to `people/<username>/data.json`, Shane's
@@ -533,6 +540,14 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
   The repo is public, so the key must live only in GitHub Actions secrets, never in the repo.
 - All data stored on the phone (IndexedDB), photos included, with Export / Import backup buttons.
 - Fully offline.
+
+- **Go given 2026-12-17** to build the full Android app, after fixing anything that's off first (sync rewrite, see Social → Phase 3).
+  Checked in the code 2026-12-17; each of these breaks or misleads inside the Android shell and needs handling there:
+  `a.download` saves (backup export, `saveFile()`, share fallback) and `navigator.share` → Filesystem/Share plugins; `CHANNEL` comes from
+  the web path; service worker not needed (files ship in the app, updates swap them as in the test app); welcome / "Add to Home Screen"
+  card, `isInstalled()` and `pushBanner()` must treat the shell as installed; Web Push doesn't exist there, so notifications need
+  Firebase Cloud Messaging (free) plus a change in `tools/send-push.mjs`; Back button must close sheets, not the app.
+  Progress photos don't sync: move them once with Export (Include) → Import.
 
 - When converting: the backup export currently downloads through the browser; inside the Android app it will
   need Capacitor's Filesystem/Share plugins instead. Shane moves his data over with Export → Import.

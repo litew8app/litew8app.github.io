@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, getDocs, query, where, serverTimestamp, Timestamp } from "firebase/firestore";
 
 const OWNER = "owner-uid";
 let env;
@@ -389,4 +389,18 @@ test("full-size profile photos: members can open one; only you set or remove you
   await assertFails(setDoc(doc(as("eve"), "avatarfull/eve"), { b64: "A".repeat(900001), at: 1 }));
   await assertFails(deleteDoc(doc(as("eve"), "avatarfull/alice")));
   await assertSucceeds(deleteDoc(doc(as("alice"), "avatarfull/alice")));
+});
+
+// Sync between a person's own devices (2026-12-17): a delete is a marker, and "what changed since" finds it.
+test("backup sync: only you can read changes since a time, and delete markers come with them", async () => {
+  await seed(async db => { await profile(db, "alice"); await profile(db, "bob"); await makeFriends(db, "alice", "bob");
+    await setDoc(doc(db, "users/alice/backup/w_old"), { j: "{}", at: Timestamp.fromMillis(1000) }); });
+  const c = who => query(collection(as(who), "users/alice/backup"), where("at", ">", Timestamp.fromMillis(Date.now() - 120000)));
+  const adb = as("alice"), w = writeBatch(adb);
+  w.set(doc(adb, "users/alice/backup/w_new"), { j: "{}", at: serverTimestamp() });
+  w.set(doc(adb, "users/alice/backup/w_gone"), { del: true, at: serverTimestamp() });
+  await assertSucceeds(w.commit());
+  const got = await assertSucceeds(getDocs(c("alice")));
+  if (got.docs.map(d => d.id).sort().join() !== "w_gone,w_new") throw new Error("got " + got.docs.map(d => d.id));
+  await assertFails(getDocs(c("bob")));
 });

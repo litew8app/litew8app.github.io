@@ -120,7 +120,8 @@
       const b = fb.writeBatch(db);
       ops.forEach(o => {
         const ref = fb.doc(db, "users", uid, "backup", o.k);
-        if (o.del) b.delete(ref); else b.set(ref, { j: o.j, at: fb.serverTimestamp() });
+        // A delete leaves a small marker, so the person's other phones know to remove it too.
+        if (o.del) b.set(ref, { del: true, at: fb.serverTimestamp() }); else b.set(ref, { j: o.j, at: fb.serverTimestamp() });
       });
       await b.commit();
     },
@@ -293,11 +294,17 @@
       const snap = await fb.getDoc(fb.doc(db, "users", uid, "report", "latest"));
       return snap.exists() ? snap.data() : null;
     },
-    async backupRead(uid) {
+    // Everything written to the cloud copy after `since` (server time, ms; 0 = all of it).
+    async backupRead(uid, since) {
       const { fb, db } = await ready();
-      const out = {};
-      (await fb.getDocs(fb.collection(db, "users", uid, "backup"))).docs.forEach(d => { out[d.id] = d.data().j; });
-      return out;
+      const c = fb.collection(db, "users", uid, "backup");
+      const snap = await fb.getDocs(since ? fb.query(c, fb.where("at", ">", fb.Timestamp.fromMillis(since))) : c);
+      if (snap.metadata.fromCache) throw Object.assign(new Error("offline"), { code: "unavailable" }); // no real answer from the server
+      return snap.docs.map(d => { const v = d.data(); return { k: d.id, j: v.j, del: !!v.del, at: v.at && v.at.toMillis ? v.at.toMillis() : 0 }; });
+    },
+    async sharedIds(uid) {
+      const { fb, db } = await ready();
+      return (await fb.getDocs(fb.collection(db, "users", uid, "workouts"))).docs.map(d => d.id);
     }
   };
   const api = window.__setrepSocialApi || realApi;
@@ -502,12 +509,18 @@
     } catch (e) { st.view = "offline"; }
     paint();
   }
-  /* ---------- private cloud backup ----------
-     Compares what's on the phone with what this phone last uploaded (fingerprints kept in localStorage) and
-     sends only what changed. Deletes are only sent for things this phone uploaded itself, so a new or wiped
-     phone can never erase the cloud copy. Photos are never backed up. */
+  /* ---------- private cloud backup + sync ----------
+     One account can be used on several phones (or the web app and the Android app). Each run first PULLS what
+     changed in the cloud since this phone last looked, then PUSHES what changed here.
+     "Base" = the fingerprint of each item as this phone and the cloud last agreed on it (localStorage bk:). It tells who changed:
+       only the cloud changed -> take it; only this phone changed -> send it; both -> the later edit wins.
+     Nothing is ever deleted because it's merely missing. A delete is sent only when someone tapped Delete on this phone
+     (journal in bkdel), and arrives on other phones as a marker {del:true}. So a wiped, half-loaded or freshly
+     installed app can't erase the cloud copy; it gets its data back instead. Photos are never backed up. */
   const LS = (typeof LS_PREFIX !== "undefined") ? LS_PREFIX : "setrep.";
   const bkKey = uid => LS + "bk:" + uid, bkInitKey = uid => LS + "bkinit:" + uid, bkOnKey = uid => LS + "bkon:" + uid, bkLastKey = uid => LS + "bklast:" + uid;
+  const bkCurKey = uid => LS + "bkcur:" + uid, bkProfKey = uid => LS + "bkprof:" + uid, bkDirtyKey = uid => LS + "bkdirty:" + uid;
+  const bkSetKey = uid => LS + "bkset:" + uid, bkDelKey = () => LS + "bkdel", bkWhoKey = () => LS + "bkwho";
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const backupOn = () => !!(st.user && lsGet(bkOnKey(st.user.uid), true));
@@ -519,43 +532,179 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
   }
-  const appReady = () => typeof S !== "undefined" && S && S.status === "ok";
+  // S.loaded = the phone's saved data has really been read (status "ok" alone can just mean "stopped waiting").
+  const appReady = () => typeof S !== "undefined" && S && S.status === "ok" && S.loaded === true;
+  // Same text whatever order the keys were added in.
+  const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
+  const same = (a, b) => canon(a === undefined ? null : a) === canon(b === undefined ? null : b);
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   function localItems() {
     const out = {};
     (S.workouts || []).forEach(w => { const { id, ...rest } = w; if (id) out["w_" + id] = JSON.stringify(rest); });
     (S.stats || []).forEach(x => { if (x && x.date) out["s_" + x.date] = JSON.stringify(x); });
-    if (S.profile) out.p = JSON.stringify(S.profile);
     return out;
   }
-  const bk = { running: false, again: false, timer: null, state: "" };
-  function scheduleBackup(delay = 4000) { clearTimeout(bk.timer); bk.timer = setTimeout(runBackup, delay); }
+  // Switches that belong to the person, not the phone. Only ones they've actually set.
+  const acctSettings = uid => { const o = {}, sh = lsGet(shOnKey(uid), null), ai = lsGet(aiOnKey(uid), null); if (sh != null) o.share = sh; if (ai != null) o.ai = ai; return o; };
+  /* Routines, custom exercises and settings live in one item, so it's merged piece by piece: b = what both last agreed
+     on (null = never synced), l = this phone, c = cloud. A change or delete on one side wins over no change on the other;
+     if both changed the same piece, `cloudWins` decides. */
+  function merge3(b, l, c, cloudWins) {
+    if (same(l, c)) return l;
+    if (b !== undefined) { if (same(l, b)) return c; if (same(c, b)) return l; }
+    if (l === undefined) return c; if (c === undefined) return l; // changed beats deleted
+    return cloudWins ? c : l;
+  }
+  function mergeList(b, l, c, cw) {
+    const m = a => new Map((a || []).map(x => [x.id, x])), B = m(b), L = m(l), C = m(c), out = [];
+    const order = cw || (b && same(l, b)) ? [...C.keys(), ...L.keys()] : [...L.keys(), ...C.keys()];
+    [...new Set(order)].forEach(id => { const v = merge3(B.get(id), L.get(id), C.get(id), cw); if (v !== undefined) out.push(v); });
+    return out;
+  }
+  function mergeProfile(b, l, c, cw) {
+    const B = b || {}, out = { routines: mergeList(B.routines, l.routines, c.routines, cw), custom: mergeList(B.custom, l.custom, c.custom, cw), exSettings: {} };
+    const eb = B.exSettings || {}, el = l.exSettings || {}, ec = c.exSettings || {};
+    new Set([...Object.keys(el), ...Object.keys(ec)]).forEach(k => { const v = merge3(eb[k], el[k], ec[k], cw); if (v !== undefined) out.exSettings[k] = v; });
+    ["units", "sex", "goals"].forEach(k => { const v = merge3(B[k], l[k], c[k], cw); if (v !== undefined) out[k] = v; });
+    out.units = out.units || "lb";
+    return out;
+  }
+  // When was each not-yet-sent change made? Needed only if another phone changed the same item.
+  function stampDirty(uid, local) {
+    const base = lsGet(bkKey(uid), {}), old = lsGet(bkDirtyKey(uid), {}), now = {};
+    Object.keys(local).forEach(k => { const f = fp(local[k]); if (base[k] !== f) now[k] = old[k] && old[k].f === f ? old[k] : { f, t: Date.now() }; });
+    const pf = S.profile ? fp(canon(S.profile)) : null, pb = lsGet(bkProfKey(uid), null);
+    if (pf && !(pb && fp(canon(pb)) === pf)) now.p = old.p && old.p.f === pf ? old.p : { f: pf, t: Date.now() };
+    lsSet(bkDirtyKey(uid), now);
+    return now;
+  }
+  // index.html reports every tap on Delete here, signed in or not.
+  window.addEventListener("setrep:deleted", e => {
+    const d = e.detail || {}, pre = { workouts: "w_", stats: "s_" }[d.store];
+    if (!pre || bk.applying) return;
+    const j = lsGet(bkDelKey(), {}); j[pre + d.id] = Date.now(); lsSet(bkDelKey(), j);
+  });
+  // A backup file was imported: compare everything with the cloud again, and don't read "not in the file" as "deleted".
+  window.addEventListener("setrep:imported", () => {
+    try { Object.keys(localStorage).forEach(k => { if (k.startsWith(LS + "bkcur:") || k.startsWith(LS + "bkprof:")) localStorage.removeItem(k);
+      if (k.startsWith(LS + "bk:")) { const b = lsGet(k, {}); delete b.p; lsSet(k, b); } }); } catch (e) {}
+    scheduleBackup(1500);
+  });
+  const editingKey = () => S.edit && S.edit.kind === "workout" ? "w_" + S.edit.id : "";
+
+  const bk = { running: false, again: false, timer: null, state: "", applying: false, synced: "", lastRun: 0, changed: 0, held: false };
+  function scheduleBackup(delay = 4000) { clearTimeout(bk.timer); bk.timer = setTimeout(() => { bk.timer = null; runBackup(); }, delay); }
+
+  /* Takes in what changed in the cloud. Returns how many workouts / stats were added, changed or removed here.
+     all = read the whole cloud copy again (Restore button). */
+  async function pull(uid, all) {
+    const first = !lsGet(bkCurKey(uid), 0);
+    // Something this phone had synced is gone without anyone deleting it (storage cleared, older backup file imported):
+    // read the whole cloud copy to get it back.
+    const base = lsGet(bkKey(uid), {}), dels0 = lsGet(bkDelKey(), {}), have = localItems();
+    const item = k => k.startsWith("w_") || k.startsWith("s_");
+    const lost = Object.keys(base).some(k => item(k) && !(k in have) && !dels0[k]);
+    const noProfile = (await Local.get("meta", "profile")) == null;
+    if (noProfile) { lsSet(bkProfKey(uid), null); delete base.p; }
+    const full = all || first || lost || (noProfile && !first), since = full ? 0 : lsGet(bkCurKey(uid), 0);
+    const docs = await api.backupRead(uid, since ? since - 120000 : 0); // two minutes of overlap, so a slow upload isn't missed
+    const n = { nw: 0, ns: 0, up: 0, rm: 0 };
+    if (!docs.length) { if (first) lsSet(bkCurKey(uid), 1); if (full) lsSet(bkKey(uid), {}); return n; }
+    const local = localItems(), dirty = stampDirty(uid, local), dels = lsGet(bkDelKey(), {});
+    if (full) { const inCloud = new Set(docs.map(d => d.k)); Object.keys(base).forEach(k => { if (item(k) && !inCloud.has(k)) delete base[k]; }); } // not in the cloud after all: send ours again
+    const fresh = !(S.workouts || []).length, put = { workouts: [], stats: [] }, drop = { workouts: [], stats: [] };
+    let cur = lsGet(bkCurKey(uid), 0), skipped = false;
+    for (const d of docs) {
+      const { k } = d, kind = k.startsWith("w_") ? "workouts" : k.startsWith("s_") ? "stats" : null;
+      let v = null; if (!d.del) { try { v = JSON.parse(d.j); } catch (e) { continue; } }
+      if (kind) {
+        const id = k.slice(2), L = local[k], lf = L === undefined ? null : fp(L), cf = d.del ? null : fp(d.j), had = base[k];
+        if (cf !== null && cf === lf) { base[k] = cf; continue; }          // already the same
+        if (cf !== null ? cf === had && (L !== undefined || dels[k]) : had === undefined && L === undefined) continue; // nothing new in the cloud: push decides
+        if (L !== undefined && lf !== had) {                               // changed here too (or never synced): later edit wins
+          const mine = dirty[k] ? dirty[k].t : 0;
+          if (d.del || had === undefined || mine >= d.at) { if (d.del) delete base[k]; else base[k] = cf; continue; } // push sends ours
+        }
+        if (dels[k] && !d.del && dels[k] >= d.at) { base[k] = cf; continue; } // deleted here after that change: push sends the delete
+        if (editingKey() === k) { skipped = true; continue; }              // open on screen right now: next time
+        if (d.del) { if (L !== undefined) { drop[kind].push(id); n.rm++; } delete base[k]; }
+        else { put[kind].push([id, v]); base[k] = cf; delete dels[k]; if (L !== undefined) n.up++; else n[kind === "workouts" ? "nw" : "ns"]++; }
+      } else if (k === "p" && v) {
+        let pb = lsGet(bkProfKey(uid), null);
+        const l = S.profile || {};
+        if (!pb && base.p && base.p === fp(JSON.stringify(l))) pb = clone(l); // from before syncing existed, unchanged since
+        const m = mergeProfile(pb, l, v, fresh && !pb ? true : !!(dirty.p && dirty.p.t < d.at));
+        lsSet(bkProfKey(uid), v); base.p = d.j ? fp(d.j) : base.p;
+        if (!same(m, l)) {
+          S.profile = m; n.up++;
+          if (typeof applyBody === "function") applyBody();
+          if (typeof saveProfile === "function") await saveProfile();
+        }
+      } else if (k === "set" && v) {
+        const b = lsGet(bkSetKey(uid), {}), l = acctSettings(uid);
+        [["share", shOnKey], ["ai", aiOnKey]].forEach(([x, key]) => { const m = merge3(b[x], l[x], v[x], true); if (m !== undefined && m !== l[x]) { lsSet(key(uid), m); n.up++; } });
+        lsSet(bkSetKey(uid), v); scheduleShare(3000);
+      }
+      if (d.at > cur) cur = d.at;
+    }
+    bk.applying = true;
+    try {
+      for (const t of ["workouts", "stats"]) {
+        if (put[t].length) await Local.putMany(t, put[t]);
+        for (const id of drop[t]) await (t === "workouts" ? S.wcol : S.scol).doc(id).delete();
+      }
+      // Local hands the screen its new list as part of saving; make sure it has arrived before comparing for the push.
+      if (put.workouts.length || drop.workouts.length || put.stats.length || drop.stats.length) await reloadLocal();
+    } finally { bk.applying = false; }
+    lsSet(bkKey(uid), base); lsSet(bkDelKey(), dels);
+    lsSet(bkCurKey(uid), skipped ? Math.max(1, since) : Math.max(1, cur)); // something was left for later: look at the same stretch again
+    if (n.nw + n.ns + n.up + n.rm) { bk.changed++; if (typeof render === "function" && !S.edit) render(); }
+    return n;
+  }
+  async function reloadLocal() {
+    S.workouts = (await Local.all("workouts")).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.date === b.date ? (b.created || 0) - (a.created || 0) : (a.date < b.date ? 1 : -1));
+    S.stats = (await Local.all("stats")).map(([, v]) => v);
+  }
+  async function push(uid) {
+    const base = lsGet(bkKey(uid), {}), local = localItems(), dels = lsGet(bkDelKey(), {}), ops = [];
+    Object.keys(local).forEach(k => { const f = fp(local[k]); if (base[k] !== f) ops.push({ k, j: local[k], f }); });
+    Object.keys(dels).forEach(k => { if (k in local) delete dels[k]; else if (base[k]) ops.push({ k, del: true }); else delete dels[k]; });
+    const prof = clone(S.profile), pb = lsGet(bkProfKey(uid), null);
+    if (prof && !(pb && same(pb, prof))) ops.push({ k: "p", j: JSON.stringify(prof), prof });
+    const set = acctSettings(uid);
+    if (!same(set, lsGet(bkSetKey(uid), {}))) ops.push({ k: "set", j: JSON.stringify(set), set });
+    for (let i = 0; i < ops.length; i += 400) {
+      const chunk = ops.slice(i, i + 400);
+      await api.backupWrite(uid, chunk);
+      chunk.forEach(o => {
+        if (o.prof) lsSet(bkProfKey(uid), o.prof); else if (o.set) lsSet(bkSetKey(uid), o.set);
+        else if (o.del) { delete base[o.k]; delete dels[o.k]; } else base[o.k] = o.f;
+      });
+      lsSet(bkKey(uid), base);
+      const now = lsGet(bkDelKey(), {}); chunk.forEach(o => { if (o.del) delete now[o.k]; }); lsSet(bkDelKey(), now);
+    }
+    stampDirty(uid, localItems());
+  }
+  // Someone else's history is on this phone: don't mix two people's workouts without asking.
+  const otherPerson = uid => { const who = lsGet(bkWhoKey(), null); return !!(who && who !== uid && (S.workouts || []).length); };
   async function runBackup() {
     if (!st.user || !st.profile || !backupOn()) return;
     if (!appReady()) { scheduleBackup(3000); return; }
     if (!navigator.onLine) { bk.state = "Waiting for a signal"; paint(); return; }
     if (bk.running) { bk.again = true; return; }
-    bk.running = true; bk.state = "Backing up…"; if (st.view === "account") paint();
     const uid = st.user.uid;
+    bk.held = otherPerson(uid);
+    if (bk.held) { bk.state = "Paused: this phone has another account's workouts on it"; paint(); return; }
+    bk.running = true; bk.state = "Syncing…"; if (st.view === "account") paint();
     try {
-      // First backup from this phone: pull in anything already in the cloud first (adds only, never removes),
-      // so a new or wiped phone gets its history back instead of overwriting the cloud with an empty profile.
-      if (!lsGet(bkInitKey(uid), false)) {
-        bk.state = "Checking your cloud backup…"; if (st.open) paint();
-        const r = await restore();
-        lsSet(bkInitKey(uid), true);
-        if (r.nw || r.ns) say(`Restored ${r.nw} workout${r.nw === 1 ? "" : "s"} from your cloud backup`);
-        bk.running = false; bk.state = ""; scheduleBackup(1500); return;
-      }
-      const sent = lsGet(bkKey(uid), {}), local = localItems(), ops = [];
-      Object.keys(local).forEach(k => { const f = fp(local[k]); if (sent[k] !== f) ops.push({ k, j: local[k], f }); });
-      Object.keys(sent).forEach(k => { if (!(k in local)) ops.push({ k, del: true }); });
-      for (let i = 0; i < ops.length; i += 400) {
-        const chunk = ops.slice(i, i + 400);
-        await api.backupWrite(uid, chunk);
-        chunk.forEach(o => { if (o.del) delete sent[o.k]; else sent[o.k] = o.f; });
-        lsSet(bkKey(uid), sent);
-      }
-      lsSet(bkLastKey(uid), Date.now());
+      const first = !lsGet(bkInitKey(uid), false);
+      const n = await pull(uid);
+      if (!st.user || st.user.uid !== uid) throw new Error("signed out"); // signed out or switched while it was loading
+      lsSet(bkInitKey(uid), true); lsSet(bkWhoKey(), uid);
+      if (n.nw || n.ns) say(first ? `Restored ${n.nw} workout${n.nw === 1 ? "" : "s"} from your cloud backup` : n.nw ? `${n.nw} workout${n.nw === 1 ? "" : "s"} added from your other device` : "Body stats updated from your other device");
+      bk.synced = uid; // from here on it's safe to share and report: this phone has the full picture
+      await push(uid);
+      lsSet(bkLastKey(uid), Date.now()); bk.lastRun = Date.now();
       bk.state = "";
       try { await syncReportInput(); } catch (e) {}
     } catch (e) {
@@ -565,42 +714,27 @@
     if (st.open && st.view === "account") paint();
     if (bk.again) { bk.again = false; scheduleBackup(1000); }
   }
-  let aiTimer = null;
+  // With backup on, wait for the first sync after opening before sharing or reporting, so a phone that's behind doesn't publish old numbers.
+  const caughtUp = () => !backupOn() || bk.synced === st.user.uid;
+  let aiTimer = null, dirtyTimer = null;
   window.addEventListener("setrep:changed", e => {
     if (!e.detail || e.detail.store === "photos" || e.detail.store === "blobs") return;
+    if (st.user && appReady() && !bk.applying) { clearTimeout(dirtyTimer); dirtyTimer = setTimeout(() => { if (st.user && appReady() && !bk.running) stampDirty(st.user.uid, localItems()); }, 300); }
     scheduleBackup(); scheduleShare(); scheduleSuggest(); scheduleChallengeCheck();
     if (!backupOn()) { clearTimeout(aiTimer); aiTimer = setTimeout(() => syncReportInput().catch(() => {}), 5000); }
   });
   window.addEventListener("online", () => scheduleBackup(1500));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && bk.timer) { clearTimeout(bk.timer); runBackup(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (bk.timer) { clearTimeout(bk.timer); bk.timer = null; runBackup(); } }
+    else if (Date.now() - bk.lastRun > 60000) scheduleBackup(800); // back on screen: pick up anything from another device
+  });
 
-  // Restore adds what's in the cloud to this phone. Anything already on the phone stays as it is.
+  // Restore button: reads the whole cloud copy again and brings in anything missing or newer.
   async function restore() {
-    const uid = st.user.uid;
-    const cloud = await api.backupRead(uid);
-    const haveW = new Set((S.workouts || []).map(w => w.id)), haveS = new Set((S.stats || []).map(x => x.date));
-    const sent = lsGet(bkKey(uid), {});
-    let nw = 0, ns = 0;
-    for (const k of Object.keys(cloud)) {
-      let v; try { v = JSON.parse(cloud[k]); } catch (e) { continue; }
-      if (k.startsWith("w_")) { const id = k.slice(2); if (!haveW.has(id)) { await S.wcol.doc(id).set(v); nw++; } sent[k] = fp(cloud[k]); }
-      else if (k.startsWith("s_")) { const d = k.slice(2); if (!haveS.has(d)) { await S.scol.doc(d).set(v); ns++; } sent[k] = fp(cloud[k]); }
-      else if (k === "p") {
-        const cur = S.profile || {}, byId = (a, b) => { const ids = new Set((a || []).map(x => x.id)); return [...(a || []), ...(b || []).filter(x => !ids.has(x.id))]; };
-        const fresh = !(S.workouts || []).length;
-        S.profile = {
-          routines: byId(cur.routines, v.routines), custom: byId(cur.custom, v.custom),
-          units: fresh ? (v.units || cur.units || "lb") : (cur.units || "lb"),
-          exSettings: Object.assign({}, v.exSettings || {}, cur.exSettings || {}),
-          ...(cur.sex || v.sex ? { sex: cur.sex || v.sex } : {}),
-          ...(cur.goals || v.goals ? { goals: cur.goals || v.goals } : {})
-        };
-        if (typeof saveProfile === "function") await saveProfile();
-      }
-    }
-    lsSet(bkKey(uid), sent);
+    if (!appReady() || otherPerson(st.user.uid)) throw new Error("not ready");
+    while (bk.running) await new Promise(r => setTimeout(r, 200));
+    bk.running = true; let n; try { n = await pull(st.user.uid, true); } finally { bk.running = false; }
     if (typeof render === "function") render();
-    return { nw, ns };
+    return n;
   }
 
   /* ---------- friends ---------- */
@@ -735,7 +869,8 @@
   let shTimer = null, shRunning = false;
   function scheduleShare(delay = 4000) { clearTimeout(shTimer); shTimer = setTimeout(() => runShare().catch(() => {}), delay); }
   async function runShare() {
-    if (!st.user || !st.profile || !appReady() || !navigator.onLine || shRunning) return;
+    if (!st.user || !st.profile || !appReady() || !navigator.onLine || shRunning || otherPerson(st.user.uid)) return;
+    if (!caughtUp()) { scheduleShare(8000); return; }
     const uid = st.user.uid, sent = lsGet(shKey(uid), {}), ops = [];
     if (shareOn()) {
       const cutoff = dayStr(SHARE_DAYS), local = {};
@@ -763,7 +898,7 @@
   let sgTimer = null;
   function scheduleSuggest(delay = 6000) { clearTimeout(sgTimer); sgTimer = setTimeout(() => syncSuggestions().catch(() => {}), delay); }
   async function syncSuggestions() {
-    if (!st.user || !st.profile || !appReady() || !navigator.onLine) return;
+    if (!st.user || !st.profile || !appReady() || !navigator.onLine || otherPerson(st.user.uid)) return;
     const uid = st.user.uid, sent = lsGet(sgKey(uid), {}), local = {}, ops = [];
     (S.profile.custom || []).forEach(c => {
       let sets = 0;
@@ -983,7 +1118,7 @@
   const aiOn = () => !!(st.user && lsGet(aiOnKey(st.user.uid), true));
   const usesOldSync = () => typeof S !== "undefined" && S && S.sync; // Shane's original repo connection: its report wins
   async function syncReportInput() {
-    if (!st.user || !st.profile || !appReady() || typeof syncPayload !== "function" || !navigator.onLine) return;
+    if (!st.user || !st.profile || !appReady() || typeof syncPayload !== "function" || !navigator.onLine || !caughtUp() || otherPerson(st.user.uid)) return;
     const uid = st.user.uid;
     if (!aiOn()) {
       if (lsGet(aiFpKey(uid), null) !== "off") { await api.reportInputDelete(uid); lsSet(aiFpKey(uid), "off"); }
@@ -1733,16 +1868,16 @@
       <div class="row soc-between"><div class="eyebrow">Cloud backup</div>
         <div class="seg" role="group" aria-label="Cloud backup"><button data-s="bk" data-on="1" class="${on ? "on" : ""}">On</button><button data-s="bk" data-on="0" class="${on ? "" : "on"}">Off</button></div></div>
       <div class="muted" style="font-size:13px">${on
-        ? "Your workouts, body stats and routines are copied to your account whenever they change, so a new or wiped phone can get them back. Only you can see it. Photos stay on this phone (use Backup → Export for those)."
+        ? "Your workouts, body stats and routines are kept in your account and stay the same on every device you sign in on. A new or wiped phone gets them back. Only you can see them. Photos stay on this phone (use Backup file → Export for those)."
         : "Off: nothing is copied to your account. Your data is only on this phone."}</div>
-      ${on ? `<div class="num" style="font-size:13px">${h(bk.state || (when ? "Last backed up " + when : "Not backed up yet"))}</div>` : ""}
+      ${on ? `<div class="num" style="font-size:13px">${h(bk.state || (when ? "Last synced " + when : "Not backed up yet"))}</div>` : ""}
       <div class="row" style="gap:8px">
-        ${on ? `<button class="btn quiet sm" data-s="bknow">Back up now</button>` : ""}
+        ${on && bk.held ? `<button class="btn sm" data-s="bkadopt">Use them with this account</button>` : on ? `<button class="btn quiet sm" data-s="bknow">Sync now</button>` : ""}
         ${st.confirmRestore
           ? `<button class="btn sm" data-s="restore">Yes, restore</button><button class="btn quiet sm" data-s="norestore">Cancel</button>`
-          : `<button class="btn quiet sm" data-s="askrestore">Restore from cloud</button>`}
+          : bk.held ? "" : `<button class="btn quiet sm" data-s="askrestore">Restore from cloud</button>`}
       </div>
-      ${st.confirmRestore ? `<div class="muted" style="font-size:13px">This adds your backed-up workouts, body stats and routines to this phone. Nothing already on this phone is changed or removed.</div>` : ""}
+      ${st.confirmRestore ? `<div class="muted" style="font-size:13px">This brings in anything from your account that's missing or newer than what's on this phone.</div>` : ""}
     </div>`;
   }
 
@@ -1918,6 +2053,7 @@
       catch (e) { st.err = friendly(e); }
       paint(); return;
     }
+    if (a === "bkadopt") { lsSet(bkWhoKey(), st.user.uid); bk.state = ""; bk.held = false; paint(); scheduleBackup(300); return; }
     if (a === "bk") { lsSet(bkOnKey(st.user.uid), t.dataset.on === "1"); paint(); if (t.dataset.on === "1") scheduleBackup(500); return; }
     if (a === "bknow") { runBackup(); return; }
     if (a === "refreshf") { loadFriends(); return; }
@@ -1937,7 +2073,10 @@
     if (a === "refreshfeed") { loadFeed(); return; }
     if (a === "share") {
       const on = t.dataset.on === "1"; lsSet(shOnKey(st.user.uid), on); paint();
-      try { await runShare(); say(on ? "Sharing on" : "Sharing off. Shared workouts removed."); } catch (e) { say("Couldn't update. It'll retry when there's a signal."); }
+      scheduleBackup(1500); // the switch follows the account to other devices
+      try {
+        if (!on) { const ids = await api.sharedIds(st.user.uid); for (let i = 0; i < ids.length; i += 400) await api.shareWrite(st.user.uid, ids.slice(i, i + 400).map(k => ({ k, del: true }))); await api.summaryWrite(st.user.uid, null); lsSet(shKey(st.user.uid), {}); lsSet(shsKey(st.user.uid), null); } // including anything shared from another device
+        await runShare(); say(on ? "Sharing on" : "Sharing off. Shared workouts removed."); } catch (e) { say("Couldn't update. It'll retry when there's a signal."); }
       loadFeed(); return;
     }
     if (a === "chnew") {
@@ -2003,7 +2142,7 @@
       loadFriends(); return;
     }
     if (a === "ai") {
-      lsSet(aiOnKey(st.user.uid), t.dataset.on === "1"); lsSet(aiFpKey(st.user.uid), null); paint();
+      lsSet(aiOnKey(st.user.uid), t.dataset.on === "1"); lsSet(aiFpKey(st.user.uid), null); paint(); scheduleBackup(1500);
       syncReportInput().catch(() => say("Couldn't update. It'll try again later.")); return;
     }
     if (a === "askrestore") { st.confirmRestore = true; paint(); return; }
@@ -2235,5 +2374,5 @@
   const usedBefore = (() => { try { return !!localStorage.getItem(LS + "socialUsed"); } catch (e) { return false; } })();
   if (config && usedBefore) setTimeout(() => { if (!st.watching) start(); }, (typeof S !== "undefined" && S.tab === "feed") ? 0 : 1500);
 
-  window.Social = { settingsHTML, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
+  window.Social = { settingsHTML, syncing: backupOn, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
 })();

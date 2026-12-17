@@ -676,7 +676,7 @@ const Local=(()=>{
     return{
       doc(id){id=id||newId();return{id,
         set:async v=>{await put(st,id,v);notify(st)},
-        delete:async()=>{await del(st,id);notify(st)}}},
+        delete:async()=>{await del(st,id);try{window.dispatchEvent(new CustomEvent("setrep:deleted",{detail:{store:st,id}}))}catch(e){}notify(st)}}},
       orderBy(){return this},limit(){return this},
       onSnapshot(fn,onErr){
         const cb=rows=>fn({docs:rows.map(([k,v])=>({id:k,data:()=>v}))});
@@ -1730,7 +1730,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-15.5";
+const APP_VERSION="2026-12-17.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -1775,7 +1775,7 @@ function sheetBackup(){
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>
-  <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your history to a new phone or into the app version. Progress photos are left out unless you switch them on below.</div>
+  <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your photos to a new phone. Progress photos are left out unless you switch them on below.</div>
   <div class="card stack">
     <div class="eyebrow">Export</div>
     <div class="muted" style="font-size:14px">${[[S.workouts.length,"workout"],[S.stats.length,"stat entry","stat entries"],[S.photos.length,"photo"],[(S.profile.routines||[]).length,"routine"]].map(([n,one,many])=>`<span class="num">${n}</span> ${n===1?one:(many||one+"s")}`).join(" · ")}</div>
@@ -1788,7 +1788,7 @@ function sheetBackup(){
   <div class="card stack">
     <div class="eyebrow">Import</div>
     ${p?`<div style="font-size:14px">Backup from <strong>${esc(p.when)}</strong>: <span class="num">${p.counts.workouts}</span> workouts, <span class="num">${p.counts.stats}</span> stat entries, ${p.noPhotos?"no photos":`<span class="num">${p.counts.photos}</span> photos`}.</div>
-      <div class="notice" style="background:transparent;border:1px solid var(--warn);color:var(--warn)">${p.noPhotos?"Importing replaces your workouts, stats and settings with this backup. The progress photos already on this phone are kept.":"Importing replaces everything currently in the app with this backup."}</div>
+      <div class="notice" style="background:transparent;border:1px solid var(--warn);color:var(--warn)">${p.noPhotos?"Importing replaces your workouts, stats and settings with this backup. The progress photos already on this phone are kept.":"Importing replaces everything currently in the app with this backup."}${window.Social&&Social.syncing&&Social.syncing()?" Cloud backup is on, so anything in your account that isn't in this file comes back afterwards.":""}</div>
       <div class="row"><button class="btn danger" data-act="doimport">Replace with backup</button><button class="txt" data-act="cancelimport">Cancel</button></div>`
     :`<div class="muted" style="font-size:14px">Restore from a backup file made with Export.</div>
       <label>Backup file<input type="file" id="imp-file" accept=".json,application/json"></label>`}
@@ -1837,7 +1837,7 @@ async function doImport(btn){
     else data.blobs=(data.blobs||[]).map(([k,u])=>[k,dataURLToBlob(u)]);
     Object.values(S.urls).forEach(u=>URL.revokeObjectURL(u));S.urls={};S.cmp=[];
     try{mergeCustomInBackup(data)}catch(e){}
-    await Local.replaceAll(data);await loadWkdocs();
+    await Local.replaceAll(data);try{window.dispatchEvent(new CustomEvent("setrep:imported"))}catch(e){}await loadWkdocs();
     S.lastExport=await Local.get("meta","lastExport");
     S.pendingImport=null;S.edit=null;renderSheet();render();toast("Backup restored");
   }catch(e){toast(e?.code==="quota_exceeded"?"Not enough space on this phone for that backup.":"Import failed. Nothing was changed.");btn.disabled=false;btn.textContent="Replace with backup"}
@@ -2365,11 +2365,13 @@ render();
   try{S.sync=await Local.get("meta","sync")||null;S.report=await Local.get("meta","report")||null}catch(e){}
   if(S.sync)setTimeout(()=>syncNow(false),3000);
   window.addEventListener("online",()=>queueSync(1000));
-  let got=0;const ready=()=>{if(++got>=2&&S.status==="loading"){S.status="ok";render();bootWkdocs();setTimeout(maybeWelcome,600)}};
-  const onErr=()=>{toast("Couldn't read saved data on this phone.")};
-  S.pref.onSnapshot(s=>{if(s.exists){const d=s.data();S.profile={routines:d.routines||[],custom:d.custom||[],units:d.units||"lb",exSettings:d.exSettings||{},...(d.sex?{sex:d.sex}:{}),...(d.goals?{goals:d.goals}:{})};applyBody()}ready();if(S.status==="ok"&&!S.edit)render()},onErr);
-  S.wcol.orderBy("date","desc").limit(1000).onSnapshot(q=>{S.workouts=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date===b.date?(b.created||0)-(a.created||0):(a.date<b.date?1:-1));ready();if(S.status==="ok")renderView()},onErr);
-  S.scol.onSnapshot(q=>{S.stats=q.docs.map(d=>d.data());if(S.status==="ok")renderView()},onErr);
+  /* S.loaded: profile, workouts and stats have all really been read. Cloud backup waits for it; status "ok" alone can
+     mean the 6-second fallback below gave up waiting, when the lists are still empty. */
+  const seen=new Set();const ready=k=>{seen.add(k);if(seen.size===3)S.loaded=true;if(S.loaded&&!S.booted){S.booted=true;S.status="ok";render();bootWkdocs();setTimeout(maybeWelcome,600)}};
+  let readErr=false;const onErr=()=>{readErr=true;toast("Couldn't read saved data on this phone.")};
+  S.pref.onSnapshot(s=>{if(s.exists){const d=s.data();S.profile={routines:d.routines||[],custom:d.custom||[],units:d.units||"lb",exSettings:d.exSettings||{},...(d.sex?{sex:d.sex}:{}),...(d.goals?{goals:d.goals}:{})};applyBody()}ready("profile");if(S.status==="ok"&&!S.edit)render()},onErr);
+  S.wcol.orderBy("date","desc").limit(1000).onSnapshot(q=>{S.workouts=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date===b.date?(b.created||0)-(a.created||0):(a.date<b.date?1:-1));ready("workouts");if(S.status==="ok")renderView()},onErr);
+  S.scol.onSnapshot(q=>{S.stats=q.docs.map(d=>d.data());ready("stats");if(S.status==="ok")renderView()},onErr);
   S.phcol.onSnapshot(async q=>{
     S.photos=q.docs.map(d=>({id:d.id,...d.data()}));S.cmp=S.cmp.filter(id=>S.photos.some(p=>p.id===id));
     const keep=new Set(S.photos.map(p=>p.asset));
@@ -2377,7 +2379,9 @@ render();
     await Promise.all(S.photos.filter(p=>!S.urls[p.asset]).map(async p=>{try{const b=await Local.assets.get(p.asset);if(b)S.urls[p.asset]=URL.createObjectURL(b)}catch(e){}}));
     if(S.status==="ok")renderView();
   },onErr);
-  setTimeout(()=>{if(S.status==="loading"){S.status="ok";render()}},6000);
+  /* Only give up waiting if reading really failed. Opening early with empty lists let a tap in Settings save a blank profile
+     over the real one, and let the cloud backup think everything had been deleted. */
+  setInterval(()=>{if(S.status==="loading"&&readErr){S.status="ok";render()}},3000);
 })();
 /* Welcome / install card. LITEW8 is a web app with no app store, so when it's opened in a normal browser tab (not
    from the Home Screen) this explains how to add it, with steps for: iPhone Safari, iPhone Chrome/Firefox, apps'
