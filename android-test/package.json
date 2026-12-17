@@ -1,0 +1,1 @@
+{"name":"litew8-android-test","private":true,"version":"0.0.1","description":"Throwaway Android test shell for LITEW8","dependencies":{"@capacitor/android":"^9.2.0","@capacitor/core":"^9.2.0"},"devDependencies":{"@capacitor/cli":"^8.7.1","typescript":"^7.0.2"}}

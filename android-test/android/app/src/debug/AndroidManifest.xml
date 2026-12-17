@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the copy used by the automatic check, never in the downloadable app: lets it add one pretend run. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <application>
+        <activity android:name=".SeedActivity" android:exported="true" />
+    </application>
+</manifest>

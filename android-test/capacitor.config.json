@@ -1,0 +1,6 @@
+{
+  "appId": "com.shanedwyer.litew8test",
+  "appName": "LITEW8 Test",
+  "webDir": "www",
+  "server": { "hostname": "litew8test.local", "androidScheme": "https" }
+}

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LITEW8 Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#fff;font:16px/1.5 system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 30px)}
+main{max-width:560px;margin:auto}
+h1{font-size:28px;margin:0}h1 b{color:#a283ff}
+h2{font-size:20px;margin:0 0 4px}
+p{margin:4px 0;color:#98989f}
+section{border-top:1px solid #2c2c2e;margin-top:20px;padding-top:18px}
+button{font:600 16px system-ui,sans-serif;color:#fff;background:#6d45f0;border:0;border-radius:999px;padding:12px 20px;min-height:48px;margin:10px 8px 0 0}
+button.alt{background:#1c1c1e}
+button:disabled{opacity:.5}
+.row{padding:14px 0;border-bottom:1px solid #2c2c2e}
+.row strong{display:block}.row span{color:#98989f}
+.ok{color:#5fe3b0}.bad{color:#ffb35c}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Lite<b>W8</b> Test</h1>
+<p>Page version <span id="ver" style="color:#fff"></span><span id="shell"></span></p>
+
+<section>
+  <h2>1. Strava runs</h2>
+  <p id="hmsg" role="status">Checking Health Connect…</p>
+  <button id="connect" hidden>Allow access</button>
+  <button id="install" hidden>Get Health Connect</button>
+  <button id="reload" class="alt" hidden>Check again</button>
+  <div id="list"></div>
+</section>
+
+<section>
+  <h2>2. Updates</h2>
+  <p id="umsg" role="status">Checking for a new version…</p>
+  <button id="restart" hidden>Restart to update</button>
+  <button id="ucheck" class="alt">Check for update</button>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

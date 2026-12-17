@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LITEW8 Test</string>
+    <string name="title_activity_main">LITEW8 Test</string>
+    <string name="package_name">com.shanedwyer.litew8test</string>
+    <string name="custom_url_scheme">com.shanedwyer.litew8test</string>
+</resources>
