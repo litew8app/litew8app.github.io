@@ -1,0 +1,1 @@
+{"name":"litew8-native","private":true,"version":"1.0.0","description":"Android shell around the LITEW8 web app","dependencies":{"@capacitor/android":"^9.2.0","@capacitor/core":"^9.2.0"},"devDependencies":{"@capacitor/cli":"^9.2.0","typescript":"^7.0.2"}}

@@ -1,0 +1,8 @@
+{
+  "appId": "com.shanedwyer.workoutlog",
+  "appName": "LITEW8",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": { "backgroundColor": "#000000" },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover", "style": "DARK" } }
+}

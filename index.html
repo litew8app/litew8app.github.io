@@ -377,6 +377,8 @@ html .soc-feed .xtabs>[data-s="ftab"].on,html .soc-feed .soc-react.on .num,html 
    litew8app.github.io shares the same phone storage, so beta uses its own database name and never
    touches the live data. social.js picks the matching Firebase project the same way. */
 const CHANNEL=/\/beta\//.test(location.pathname)?"beta":"live";
+/* true inside the Android app (native/), where native.js adds what a web page can't do */
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 const DB_NAME=CHANNEL==="beta"?"setrep-beta":"setrep";
 const LS_PREFIX=CHANNEL==="beta"?"setrep-beta.":"setrep.";
 if(CHANNEL==="beta"){document.title="LITEW8 BETA";document.documentElement.classList.add("is-beta")}
@@ -1229,6 +1231,7 @@ function sheetWorkout(){
   <div class="sh-b"><div class="inner">
   <div class="wtitle"><input id="w-name" class="wname" data-f="name" value="${esc(w.name)}" placeholder="Workout name" aria-label="Workout name" autocomplete="off">
     <label class="datepill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span id="w-datetxt">${w.date?fmtD(w.date):"Pick a date"}</span><input id="w-date" type="date" data-f="date" value="${w.date}" aria-label="Workout date"></label></div>
+  ${!start&&w.np&&window.Social&&Social.sharing&&Social.sharing()?`<div class="notice row between" style="font-size:14px"><span>Not on your feed yet.</span><button class="btn sm" data-act="postnp">Post to feed</button></div>`:""}
   ${start?startStepHTML():`
   ${w.items.map((it,i)=>itemHTML(it,i,w)).join("")}
   <button class="btn ghost wide" data-act="pick">+ Add exercise</button>
@@ -1332,6 +1335,7 @@ async function makeCard(r){
 }
 /* share a file through Android's share menu; falls back to saving it if sharing files isn't supported */
 async function shareFile(blob,name,title){
+  if(NATIVE&&window.Native)return Native.share(blob,name,title);
   const file=new File([blob],name,{type:blob.type});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title});return}}
   catch(e){if(e&&e.name==="AbortError")return}
@@ -1552,7 +1556,7 @@ function openRoutineDoc(r){
     const box=$("#docprev");if(box)box.innerHTML=`<img src="${e.docUrl}" alt="${esc(e.title)}">`;document.querySelectorAll("[data-docbtn]").forEach(q=>q.disabled=false)})
    .catch(()=>{const box=$("#docprev");if(box)box.textContent="Couldn't draw this routine."});
 }
-function saveFile(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast("Saved to Downloads")}
+function saveFile(blob,name){if(NATIVE&&window.Native){Native.saveFile(blob,name);return}const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast("Saved to Downloads")}
 function openWeekDoc(off,snap,back){
   const d=snap||weekDocData(off);if(!d.rows.length||!d.sets){toast("No sets logged that week yet.");return false}
   if(!snap)saveWkdoc(d);
@@ -1730,14 +1734,14 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.1";
+const APP_VERSION="2026-12-17.2";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
 function setTheme(t){try{localStorage.setItem(LS_PREFIX+"theme",t)}catch(e){}
   const r=document.documentElement;if(t==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",t);
   const light=t==="light"||(t==="auto"&&!matchMedia("(prefers-color-scheme:dark)").matches);
-  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=light?"#e9ecef":"#0d0f12"}
+  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=light?"#e9ecef":"#0d0f12";if(NATIVE&&window.Native)Native.theme(light)}
 function openSettings(){S.edit={kind:"backup"};S.confirm=null;S.pendingImport=null;S.expPhotos=false;renderSheet();try{window.Social&&Social.onSettings&&Social.onSettings()}catch(e){}}
 /* ---------- my goals (tells the AI weekly report) ---------- */
 const GOAL_MAIN=["Build muscle","Get stronger","Lose fat","General fitness"];
@@ -1773,6 +1777,7 @@ function sheetBackup(){
     <div class="seg" role="group" aria-label="Body">${[["m","Male"],["f","Female"]].map(([k,l])=>`<button data-act="sex" data-v="${k}" class="${(S.profile.sex||"m")===k?"on":""}">${l}</button>`).join("")}</div></div>
     <div class="muted" style="font-size:13px">Picks the body on your muscle map and summaries, and tells your AI weekly report.</div></div>
   ${window.Social&&Social.settingsHTML?Social.settingsHTML():""}
+  ${NATIVE&&window.Native?Native.settingsHTML():""}
   ${isInstalled()?"":`<button class="btn quiet" data-act="welcome">Add LITEW8 to your Home Screen</button>`}
   <div class="eyebrow" style="margin-top:6px">Backup file</div>
   <div class="notice">Your workouts and photos live on this phone. Cloud backup (if you're signed in) covers workouts but not photos. Export a backup now and then and keep it somewhere safe (Google Drive, email it to yourself). It's the only way to move your photos to a new phone. Progress photos are left out unless you switch them on below.</div>
@@ -1810,8 +1815,10 @@ async function doExport(btn){
     else{data.photos=[];data.blobs=[]}
     const out={app:"setrep",version:1,exported:new Date().toISOString(),photos:withPhotos,data};
     const file=new Blob([JSON.stringify(out)],{type:"application/json"});
-    const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=`litew8-backup-${ymd(new Date())}.json`;
-    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    const fname=`litew8-backup-${ymd(new Date())}.json`;
+    if(NATIVE&&window.Native){if(!await Native.saveFile(file,fname)){rerenderSheetKeepScroll();return}}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=fname;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
     S.lastExport=Date.now();await Local.put("meta","lastExport",S.lastExport);
     toast(withPhotos?"Backup saved to Downloads (photos included)":"Backup saved to Downloads (no photos)");
   }catch(e){toast("Couldn't make the backup. Try again.")}
@@ -2166,7 +2173,7 @@ function render(){renderTabs();renderView()}
 /* ---------- saving ---------- */
 let saveTimer=null,saving=null,again=null;
 function setSave(t){S.saveState=t;const el=$("#savestate");if(el)el.textContent=t}
-function cleanW(w){return{name:(w.name||"Workout").slice(0,80),date:w.date||ymd(new Date()),created:w.created||Date.now(),items:w.items.map(it=>({ex:it.ex,...(it.at?{at:it.at}:{}),sets:it.sets.map(s=>({w:num(s.w),r:s.r==null||s.r===""?null:Math.max(0,parseInt(s.r)||0),...((s.d!=null&&s.d!=="")||(s.t!=null&&s.t!=="")?{d:num(s.d),t:parseMin(s.t)}:{})}))}))}}
+function cleanW(w){return{name:(w.name||"Workout").slice(0,80),date:w.date||ymd(new Date()),created:w.created||Date.now(),...(w.np?{np:true}:{}),items:w.items.map(it=>({ex:it.ex,...(it.at?{at:it.at}:{}),sets:it.sets.map(s=>({w:num(s.w),r:s.r==null||s.r===""?null:Math.max(0,parseInt(s.r)||0),...((s.d!=null&&s.d!=="")||(s.t!=null&&s.t!=="")?{d:num(s.d),t:parseMin(s.t)}:{})}))}))}}
 function scheduleSave(){if(!S.edit||S.edit.kind!=="workout")return;S.edit.dirty=true;S.edit.touched=true;setSave("Editing");clearTimeout(saveTimer);saveTimer=setTimeout(()=>flush(),900)}
 function flush(e=S.edit){
   clearTimeout(saveTimer);
@@ -2190,7 +2197,8 @@ function newWorkout(r){
   S.confirm=null;S.saveState="";renderSheet();if(items.length)scheduleSave();
 }
 function routineItems(r){return(r.items||[]).map(i=>({ex:i.ex,sets:Array.from({length:Math.max(1,i.sets||3)},()=>({w:"",r:""}))}))}
-function openWorkout(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;S.edit={kind:"workout",id,w:JSON.parse(JSON.stringify({name:w.name,date:w.date,created:w.created,items:w.items||[]})),saved:true};S.edit.w.items.forEach(it=>it.sets.forEach(s=>{if(s.w==null)s.w="";if(s.r==null)s.r=""}));S.confirm=null;S.saveState="Saved";renderSheet()}
+async function postRun(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;const {id:_,np,...rest}=w;await S.wcol.doc(id).set(rest);toast("Posted to your feed")}
+function openWorkout(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;S.edit={kind:"workout",id,w:JSON.parse(JSON.stringify({name:w.name,date:w.date,created:w.created,...(w.np?{np:true}:{}),items:w.items||[]})),saved:true};S.edit.w.items.forEach(it=>it.sets.forEach(s=>{if(s.w==null)s.w="";if(s.r==null)s.r=""}));S.confirm=null;S.saveState="Saved";renderSheet()}
 function rerenderSheetKeepScroll(){const b=document.querySelector("#sheet .sh-b");const y=b?b.scrollTop:0;renderSheet();const nb=document.querySelector("#sheet .sh-b");if(nb)nb.scrollTop=y}
 
 document.addEventListener("click",async ev=>{
@@ -2228,6 +2236,7 @@ document.addEventListener("click",async ev=>{
     case"syncnow":await syncNow(true);break;
     case"syncoff":await removeSync();break;
     case"openreport":S.report.seen=true;Local.put("meta","report",S.report);S.edit={kind:"report"};renderSheet();break;
+    case"postnp":{const id=S.edit.id;delete S.edit.w.np;S.edit.dirty=true;await flush();rerenderSheetKeepScroll();toast("Posted to your feed");break}
     case"closereport":S.edit=null;renderSheet();renderView();break;
     case"wkdoc":openWeekDoc(S.weekOff);break;
     case"sharedoc":{const e=S.edit;if(e?.doc)await shareFile(e.doc,e.rt?`litew8-routine-${e.a}.png`:`litew8-week-${e.a}.png`,e.rt?`${e.title} · LITEW8`:"Weekly summary · LITEW8");break}
@@ -2391,7 +2400,7 @@ render();
 let installEvt=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;const b=document.getElementById("wl-install");if(b)b.hidden=false});
 window.addEventListener("appinstalled",()=>{installEvt=null;closeWelcome()});
-function isInstalled(){try{return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){return false}}
+function isInstalled(){if(NATIVE)return true;try{return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){return false}}
 function wlPlatform(){const u=navigator.userAgent||"";
   const ios=/iPhone|iPad|iPod/.test(u)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   const inapp=/FBAN|FBAV|FB_IAB|Instagram|Snapchat|TikTok|musical_ly|LinkedInApp|Line\//.test(u);
@@ -2451,12 +2460,12 @@ function openWelcome(){
   .wl-later{color:var(--muted);font-size:14px;padding:8px}`;document.head.appendChild(st)}
 }
 /* offline support: the service worker keeps a copy of the app on the phone */
-if("serviceWorker" in navigator&&location.protocol!=="file:"){
+if(!NATIVE&&"serviceWorker" in navigator&&location.protocol!=="file:"){
   window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 }
 </script>
 <!-- social features (accounts, friends, feed): separate file so a problem there can never break logging.
      Loaded with ?v=APP_VERSION so a phone never pairs a new index.html with an old cached social.js. -->
-<script>(function(){const s=document.createElement("script");s.src="social.js?v="+encodeURIComponent(APP_VERSION);document.body.appendChild(s)})()</script>
+<script>(function(){(NATIVE?["native.js","social.js"]:["social.js"]).forEach(f=>{const s=document.createElement("script");s.src=f+"?v="+encodeURIComponent(APP_VERSION);s.async=false;document.body.appendChild(s)})})()</script>
 
 </body></html>

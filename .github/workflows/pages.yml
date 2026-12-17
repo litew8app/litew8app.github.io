@@ -36,9 +36,11 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v4
         with: { ref: beta, path: site/beta }
+      - name: List the app's files, so installed Android apps know what's new
+        run: node site/native/build-www.mjs list
       - name: Leave out repo-only files
         run: |
-          rm -rf site/.git site/.github site/tests site/beta/.git site/beta/.github site/beta/tests site/beta/beta
+          rm -rf site/.git site/.github site/tests site/native site/beta/.git site/beta/.github site/beta/tests site/beta/native site/beta/beta
           # the beta folder only comes from the beta branch, never from main
           ls site | head -50
       - uses: actions/configure-pages@v5

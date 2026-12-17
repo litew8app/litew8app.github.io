@@ -35,6 +35,11 @@
 
   const channel = (typeof CHANNEL !== "undefined" && CHANNEL === "beta") ? "beta" : "live";
   const config = CONFIGS[channel];
+  /* Public ids of the Android app in Firebase (Project settings → Your apps), needed for its notifications. null = not set up yet. */
+  const ANDROID = { live: null, beta: null }[channel];
+  const native = () => typeof NATIVE !== "undefined" && NATIVE;
+  // The small Cloudflare service that sends phone notifications right away (tools/notify). "" = only the slower GitHub job.
+  const NOTIFY_URL = "";
   let loading = null;
 
   /* Loads Firebase and connects to this channel's project. Resolves to {fb, app, auth, db}. */
@@ -200,6 +205,7 @@
       return fb.onSnapshot(q, snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))), () => {});
     },
     // ----- phone notifications: pushsubs/{uid}_{phone}; config/pushkey = public key made by the GitHub job -----
+    async idToken() { const { auth } = await ready(); return auth.currentUser ? auth.currentUser.getIdToken() : ""; },
     async pushKey() { const { fb, db } = await ready(); const snap = await fb.getDoc(fb.doc(db, "config", "pushkey")); return snap.exists() ? snap.data().pub : null; },
     async savePushSub(id, uid, sub) {
       const { fb, db } = await ready();
@@ -874,7 +880,7 @@
     const uid = st.user.uid, sent = lsGet(shKey(uid), {}), ops = [];
     if (shareOn()) {
       const cutoff = dayStr(SHARE_DAYS), local = {};
-      (S.workouts || []).forEach(w => { if (w.id && w.date >= cutoff) { const v = feedShape(w); if (v.items.length) local[w.id] = v; } });
+      (S.workouts || []).forEach(w => { if (w.id && w.date >= cutoff && !w.np) { const v = feedShape(w); if (v.items.length) local[w.id] = v; } });
       Object.keys(local).forEach(k => { const f = fp(JSON.stringify(local[k])); if (sent[k] !== f) ops.push({ k, v: local[k], f }); });
       Object.keys(sent).forEach(k => { if (!(k in local)) ops.push({ k, del: true }); });
     } else Object.keys(sent).forEach(k => ops.push({ k, del: true }));
@@ -1431,7 +1437,12 @@
     const v = { from: st.user.uid, name: String(st.profile.name || "").slice(0, 40), username: st.profile.username, type };
     const max = { text: 160, wname: 60, emoji: 32 };
     Object.entries(extra || {}).forEach(([k, x]) => { if (x != null && x !== "") v[k] = String(x).slice(0, max[k] || 80); });
-    api.putNote(to, id, v).catch(() => {});
+    api.putNote(to, id, v).then(() => nudge(to)).catch(() => {});
+  }
+  // Ask the notification service to look at this person's new notes now. It reads the notes itself, so nothing sent here is trusted.
+  async function nudge(to) {
+    if (!NOTIFY_URL || !api.idToken) return;
+    try { const token = await api.idToken(); await fetch(NOTIFY_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ to, channel }), keepalive: true }); } catch (e) {}
   }
   function unnote(to, id) { if (api.delNote && st.user && to && to !== st.user.uid) api.delNote(to, id).catch(() => {}); }
   const noteAt = n => n.at ? tms(n.at) : 0;
@@ -1470,6 +1481,7 @@
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   function pushState() {
+    if (native()) return window.Native ? Native.push.state : "unsupported";
     if (!("serviceWorker" in navigator)) return "unsupported";
     if (isIOS() && !standalone()) return "install";
     if (!("PushManager" in window) || !("Notification" in window)) return isIOS() ? "update" : "unsupported";
@@ -1480,6 +1492,13 @@
   const pushSubId = sub => st.user.uid + "_" + fp(sub.endpoint);
   // quiet = the app-start refresh: only re-save when the address changed or once a day.
   async function pushSubscribe(quiet) {
+    if (native()) { // Android app: Google's messaging instead of browser push
+      const token = await Native.push.on(!quiet); if (!token) throw Object.assign(new Error("denied"), { code: "denied" });
+      const id = st.user.uid + "_a" + fp(token), was = lsGet(pushIdKey(), "");
+      if (was && was !== id) await api.delPushSub(was).catch(() => {});
+      if (!quiet || was !== id || Date.now() - lsGet(pushAtKey(), 0) > 864e5) { await api.savePushSub(id, st.user.uid, { fcm: token }); lsSet(pushAtKey(), Date.now()); }
+      lsSet(pushIdKey(), id); lsSet(pushOnKey(), true); return;
+    }
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
@@ -1493,6 +1512,7 @@
     lsSet(pushIdKey(), id); lsSet(pushOnKey(), true);
   }
   async function pushOff() {
+    if (native()) { const id = lsGet(pushIdKey(), ""); if (id) await api.delPushSub(id).catch(() => {}); lsSet(pushOnKey(), false); lsSet(pushIdKey(), ""); return; }
     try {
       const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
       if (sub) { await api.delPushSub(pushSubId(sub)).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
@@ -1978,6 +1998,12 @@
     if (a === "notes") { openNotes(); return; }
     if (a === "pushon") {
       if (pushState() !== "off" || st.pushBusy) { paint(); return; }
+      if (native()) {
+        st.pushBusy = true; paint();
+        try { await pushSubscribe(false); say("Notifications on for this phone"); }
+        catch (e) { say(e && e.code === "denied" ? "Notifications not turned on. You can allow them in your phone's settings." : "Couldn't turn on notifications. Check your signal and try again."); }
+        st.pushBusy = false; paint(); return;
+      }
       // Ask right away, inside the tap (iPhone only shows the prompt for a tap).
       Notification.requestPermission().then(async perm => {
         if (perm !== "granted") { say(perm === "denied" ? "Notifications blocked. You can allow them in your phone's settings." : "Notifications not turned on."); paint(); return; }
@@ -2374,5 +2400,6 @@
   const usedBefore = (() => { try { return !!localStorage.getItem(LS + "socialUsed"); } catch (e) { return false; } })();
   if (config && usedBefore) setTimeout(() => { if (!st.watching) start(); }, (typeof S !== "undefined" && S.tab === "feed") ? 0 : 1500);
 
-  window.Social = { settingsHTML, syncing: backupOn, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
+  window.Social = { settingsHTML, syncing: backupOn, sharing: shareOn, androidPush: ANDROID,
+    open: () => { const b = document.querySelector('header.top [data-s="open"]'); if (b) b.click(); }, resubscribe: () => { if (st.user && st.profile && pushState() === "on") pushSubscribe(true).catch(() => {}); }, openNotes: () => { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
 })();

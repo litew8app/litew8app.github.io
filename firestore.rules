@@ -208,7 +208,7 @@ service cloud.firestore {
     match /pushsubs/{sid} {
       allow read, delete: if signedIn() && resource.data.uid == me();
       allow create: if hasProfile() && sid.matches(me() + '_.+') && request.resource.data.uid == me()
-        && onlyKeys(['uid', 'sub', 'at', 'ua']) && request.resource.data.sub is map;
+        && onlyKeys(['uid', 'sub', 'at', 'ua']) && request.resource.data.sub is map; // browser: {endpoint, keys}; Android app: {fcm}
       allow update: if hasProfile() && resource.data.uid == me() && request.resource.data.uid == me()
         && onlyKeys(['uid', 'sub', 'at', 'ua', 'last'])
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['last']);
