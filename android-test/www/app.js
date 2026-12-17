@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "2026-12-17.1";
+const VERSION = "2026-12-17.2";
 const $ = id => document.getElementById(id);
 const C = window.Capacitor;
 const plug = name => C && C.Plugins && C.Plugins[name] || (C && C.registerPlugin ? C.registerPlugin(name) : null);
