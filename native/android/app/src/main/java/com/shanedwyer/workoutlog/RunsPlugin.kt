@@ -98,6 +98,14 @@ class RunsPlugin : Plugin() {
                 timeRangeFilter = TimeRangeFilter.between(s.startTime, s.endTime),
                 dataOriginFilter = setOf(s.metadata.dataOrigin),
             ))
+            var meters = sum[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0
+            // The total can lag behind or be missing; the pieces it's made from are the truth.
+            if (meters <= 0.0) meters = hc.readRecords(ReadRecordsRequest(
+                recordType = DistanceRecord::class,
+                timeRangeFilter = TimeRangeFilter.between(s.startTime, s.endTime),
+                dataOriginFilter = setOf(s.metadata.dataOrigin),
+                pageSize = 5000,
+            )).records.sumOf { it.distance.inMeters }
             rows.put(JSObject()
                 .put("id", s.metadata.id)
                 .put("app", s.metadata.dataOrigin.packageName)
@@ -106,7 +114,7 @@ class RunsPlugin : Plugin() {
                 .put("start", s.startTime.toEpochMilli())
                 .put("elapsedSec", Duration.between(s.startTime, s.endTime).seconds)
                 .put("activeSec", sum[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.seconds ?: 0L)
-                .put("meters", sum[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0))
+                .put("meters", meters))
         }
         JSObject().put("items", rows)
     }

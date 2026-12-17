@@ -72,7 +72,9 @@
       const s = await Runs.status(); n.health = s.health; n.granted = s.granted;
       if (!runsOn() || !s.granted) return;
       const all = (await Runs.list()).items || [], src = window.__lw8RunSource || STRAVA;
-      const mine = all.filter(r => r.app === src && !LIFTING.test(r.type) && (r.meters > 0 || r.elapsedSec >= 60));
+      // Distance can arrive a little after the activity itself: give a run, walk or ride without one 30 minutes before adding it.
+      const early = r => !(r.meters > 0) && /^(running|walking|hiking|biking)$/.test(r.type) && Date.now() - (r.start + r.elapsedSec * 1000) < 30 * 60000;
+      const mine = all.filter(r => r.app === src && !LIFTING.test(r.type) && !early(r) && (r.meters > 0 || r.elapsedSec >= 60));
       const since = get("runsince", 0), seen = new Set(get("runseen", []));
       n.older = mine.filter(r => r.start < since && !seen.has(idOf(r)));
       n.found = mine.length; n.others = [...new Set(all.map(r => r.app))].filter(a => a !== src);

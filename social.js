@@ -39,7 +39,7 @@
   const ANDROID = { live: null, beta: null }[channel];
   const native = () => typeof NATIVE !== "undefined" && NATIVE;
   // The small Cloudflare service that sends phone notifications right away (tools/notify). "" = only the slower GitHub job.
-  const NOTIFY_URL = "";
+  const NOTIFY_URL = "https://litew8-notify.litew8.workers.dev";
   let loading = null;
 
   /* Loads Firebase and connects to this channel's project. Resolves to {fb, app, auth, db}. */
@@ -1527,7 +1527,7 @@
     if (ps === "on") return `<div class="card row soc-between" style="gap:10px"><div><div style="font-weight:600">Phone notifications</div><div class="muted" style="font-size:13px">On for this phone</div></div>
       <button class="btn quiet sm" data-s="pushoff" ${busy ? "disabled" : ""}>Turn off</button></div>`;
     const msg = {
-      off: "Get a notification on this phone when friends send requests, challenge you, react or comment, even when LITEW8 is closed. They can take a few minutes to arrive.",
+      off: "Get a notification on this phone when friends send requests, challenge you, react or comment, even when LITEW8 is closed.",
       install: "On iPhone, notifications only work from the Home Screen app. Add LITEW8 to your Home Screen, open it from there, then turn them on here.",
       update: "Your iPhone needs iOS 16.4 or newer for notifications (Settings → General → Software Update).",
       denied: "Notifications are blocked for LITEW8 on this phone. To allow them: iPhone: Settings → Notifications → LITEW8. Android: long-press the LITEW8 icon → App info → Notifications."

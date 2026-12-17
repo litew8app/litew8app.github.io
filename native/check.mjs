@@ -32,6 +32,7 @@ try {
   await back(); await until("Back closes the welcome", "!document.getElementById('lw8hi')");
   await js("S.wcol.doc('keepme').set({name:'Push',date:ymd(new Date()),created:1,items:[{ex:'bench',sets:[{w:100,r:8}]}]})");
   // runs
+  console.log("     Health Connect says " + await js("Capacitor.Plugins.Runs.list().then(JSON.stringify)"));
   await js(`window.__lw8RunSource='${P}';openSettings()`); await until("Settings has the Strava card", "!!document.querySelector('#lw8runs [data-nv=connect]')");
   await js("document.getElementById('lw8runs').scrollIntoView();document.querySelector('[data-nv=connect]').click()");
   const run = await until("run added to the log", "(()=>{const w=S.workouts.find(x=>x.id.startsWith('hc'));return w&&JSON.stringify(w)})()"); console.log("     " + run);
