@@ -28,6 +28,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci --no-audit --no-fund
+      - name: Get the build tools (tries again if a download fails)
+        run: |
+          COMMIT_TIME=1000 node build-www.mjs app && npx cap sync android
+          for i in 1 2 3 4; do
+            (cd android && ./gradlew --no-daemon :app:dependencies > /tmp/d.log 2>&1) && exit 0
+            echo "Try $i failed:"; grep -A6 "What went wrong" /tmp/d.log || tail -5 /tmp/d.log; sleep $((i * 30))
+          done
+          exit 1
       - name: Build the copy for the automatic check
         run: |
           COMMIT_TIME=1000 node build-www.mjs app
