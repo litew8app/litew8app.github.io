@@ -66,7 +66,8 @@ Everything except the social features works offline and without an account.
   shanedwyer312.github.io/workout-log/; GitHub does not redirect Pages after a repo transfer, and phone data is tied
   to the address, so users moved over with Export → Import / cloud backup.)
 - Shane uses it on his Android phone via Chrome → "Add to Home screen". iPhone friends add it from Safari.
-- No native app exists yet, Android or iOS: no Capacitor project, `package.json` or build step in this repo.
+- No native version of LITEW8 exists yet, Android or iOS. `main` and `beta` have no Capacitor project, `package.json` or build step. A throwaway
+  Android test app ("LITEW8 Test") is on the `android-test` branch; see "Android test app" under Open questions.
 - Live version: 2026-12-15.5. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
 
 ## How it's built
@@ -452,10 +453,11 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 ## Open questions / next up
 - **Full iOS app** — being looked into since 2026-12-17. Nothing decided. See "iOS app" below.
 - **Strava** (raised 2026-12-17, undecided): the goal is that runs tracked in Strava get pulled in when LITEW8 opens and become a workout
-  post. Nothing is built.
+  post. Not in LITEW8 yet. The Android test app below is checking whether Strava runs arrive through Health Connect (time + distance).
 - **Update prompt on opening** for a native version, so frequent updates still reach people (asked 2026-12-17).
 - Progress-photo ghost overlay (planned after auto line-up).
-- Faster push: the GitHub job is every ~5 min (often later). Instant would need Cloud Functions on Firebase's Blaze plan
+- Faster push: the GitHub job is set to every 5 min but GitHub runs it far less often: gaps of about 1–2 hours on 2026-12-09/10, and about
+  4–20 hours from 2026-12-11 to 12-17 (from the Actions run history). So phone notifications can arrive most of a day late. Instant would need Cloud Functions on Firebase's Blaze plan
   (card on file; free allowance would likely cover it). Shane chose the free GitHub version for now.
 
 ### iOS app (exploring, started 2026-12-17)
@@ -491,7 +493,7 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
   and contact info; 5.1.1(v) apps with accounts need in-app account deletion; 5.1.1(i) privacy policy; 2.5.2 no downloading code that
   adds or changes features.
 - iOS builds need macOS and Xcode. GitHub's standard macOS runners are free for public repos, and this repo is public.
-- Capacitor 8 needs Xcode 26+ and Node 22+, and supports iOS 15+.
+- Capacitor 9 (current, released 2026-11-30) needs Xcode 27+ and Node 24+, and supports iOS 16+. GitHub has an Xcode 27 macOS runner image.
 
 **Constraints (Shane's)**
 - Free tiers only (see Decisions). Apple's $99 a year conflicts with this; Shane hasn't said whether he'd make an exception.
@@ -499,6 +501,10 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
 - Updates are frequent and should keep being easy to push.
 - The web app and everyone's data keep working. Progress photos stay on the phone unless the person exports or shares them. Logging works offline.
 - This repo is public: signing keys and certificates live only in GitHub Actions secrets.
+
+**Related work**
+- The Android test app (next section) uses Capacitor and its own code to swap web files on the phone without a reinstall, with rollback. It is
+  Android code (Kotlin) and Health Connect is Android only; Apple's equivalent is HealthKit. Whether that update method fits guideline 2.5.2 is open.
 
 **Open**
 - Is the App Store the goal, or only getting it to friends (TestFlight)? Or is the web app enough?
@@ -508,8 +514,16 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
 - iOS bundle ID: permanent once published, not chosen. (Android's is `com.shanedwyer.workoutlog`.)
 - What would a native app add for users: Apple Health, widgets, Apple Watch, Live Activities? Shane hasn't asked for any of these.
 
+### Android test app (started 2026-12-17, branch `android-test` only)
+- Throwaway app "LITEW8 Test", folder `android-test/`, app ID `com.shanedwyer.litew8test`, its own data. Not LITEW8. Its README.md has the details.
+- It answers two questions before the real Android app is built: do Strava runs reach us through Health Connect, and can an app update itself
+  from a push and recover if an update is broken?
+- `.github/workflows/android-test.yml` builds the APK, tries it on an emulator and puts it on the Releases page as a pre-release. Page changes
+  (`www/`) reach installed test apps without a new APK. Each APK has a throwaway signing key, so uninstall the old one first.
+- Results: none recorded yet.
+
 ### The plan (Android app, later)
-- The goal is a standalone app installed on his phone, ideally as a downloadable APK. Not started.
+- The goal is a standalone app installed on his phone, ideally as a downloadable APK. The real app isn't started.
 - An AI agent should be able to keep making updates easily, the same way the setlist app works:
   the agent edits this repo and pushes, and the phone picks up the new version.
 - No build tools on Shane's PC (for example, GitHub Actions builds the APK on each push). Explain choices plainly.
