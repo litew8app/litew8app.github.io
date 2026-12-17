@@ -1276,6 +1276,7 @@ function sheetSummary(){
   ${r.prs.length||r.reps.length?`<div class="card stack" style="gap:6px"><div class="eyebrow">Records</div>${r.prs.map(x=>`<div class="row"><span class="chip pr">PR</span>${esc(exName(x))}: best estimated 1-rep max</div>`).join("")}${r.reps.filter(x=>!r.prs.includes(x)).map(x=>`<div class="row"><span class="chip pr">REP</span>${esc(exName(x))}: most reps at that weight</div>`).join("")}</div>`:""}
   <div class="card"><div class="eyebrow" style="margin-bottom:2px">Exercises</div>${r.ex.map(x=>`<div class="sumrow"><div class="stack" style="gap:2px;min-width:0"><strong>${esc(exName(x.ex))}</strong><span class="num muted" style="font-size:12px">${x.txt}</span></div>${x.jump?`<span class="num" style="white-space:nowrap;color:var(--good)">${x.ast?"−":"+"}${fmtN(x.jump)} ${x.ast?"assist":U()} ↑</span>`:`<span class="num" style="white-space:nowrap;color:${x.delta==null?"var(--muted)":x.delta>0.5?"var(--good)":x.delta<-0.5?"var(--warn)":"var(--muted)"}">${x.delta==null?"new":`${x.delta>0?"+":""}${x.delta.toFixed(1)}%`}</span>`}</div>`).join("")}
   <div class="muted" style="font-size:12px;margin-top:6px">% = change in your best set's estimated 1-rep max vs last time. ↑ = you moved up in weight.</div></div>
+  ${routineCardHTML()}
   <div class="card stack"><div class="eyebrow">Share card</div><div class="cardprev" id="cardprev">${S.edit.cardUrl?`<img src="${S.edit.cardUrl}" alt="Workout summary card">`:"Making your card…"}</div>
   <button class="btn" data-act="sharecard" id="sharecard" ${S.edit.card?"":"disabled"}>Share</button>
   <div class="muted" style="font-size:12px">Opens your phone's share menu (texts, group chats, Instagram…). Nothing is sent unless you pick somewhere.</div></div>
@@ -1348,7 +1349,32 @@ async function prepCard(){
     const box=$("#cardprev");if(box)box.innerHTML=`<img src="${e.cardUrl}" alt="Workout summary card">`;const btn=$("#sharecard");if(btn)btn.disabled=false}
   catch(err){const box=$("#cardprev");if(box)box.textContent="Couldn't make the card."}
 }
-function openSummary(e){const sum=summarize(e);if(!sum.sets)return false;S.edit={kind:"summary",sum};renderSheet();prepCard();return true}
+/* ---------- update a routine from a finished workout ----------
+   After Done, if today's exercises / order / set counts differ from the routine it came from, the summary offers to
+   make today the routine. Routine = workout started from it (w.rid), else a routine with the same name. No routine →
+   offer to save today as a new one. A mid-workout swap with sets already done (item.sw) counts as a replacement:
+   the new exercise takes the old one's place with the combined set count. */
+function routineFromWorkout(w){const out=[];(w.items||[]).forEach(it=>{const n=Math.max(1,(it.sets||[]).length);
+  if(it.sw){const j=out.findIndex(o=>o.ex===it.sw);if(j>=0){out[j]={ex:it.ex,sets:out[j].sets+n};return}}
+  out.push({ex:it.ex,sets:n})});return out}
+function routineDiff(old,nw){const L=[];const oe=old.map(i=>i.ex),ne=nw.map(i=>i.ex);const sw=new Set(),sn=new Set();
+  old.forEach((o,k)=>{const n=nw[k];if(n&&!ne.includes(o.ex)&&!oe.includes(n.ex)){sw.add(o.ex);sn.add(n.ex);L.push(`⇄ ${esc(exName(o.ex))} → ${esc(exName(n.ex))}${(o.sets||0)!==n.sets?` · ${n.sets} sets`:""}`)}}); /* same spot, different exercise = swap */
+  nw.forEach(i=>{if(!oe.includes(i.ex)&&!sn.has(i.ex))L.push(`<span style="color:var(--good)">+</span> ${esc(exName(i.ex))} · ${i.sets} set${i.sets>1?"s":""}`)});
+  old.forEach(i=>{if(!ne.includes(i.ex)&&!sw.has(i.ex))L.push(`<span style="color:var(--warn)">−</span> ${esc(exName(i.ex))}`)});
+  nw.forEach(i=>{const o=old.find(x=>x.ex===i.ex);if(o&&(o.sets||0)!==i.sets)L.push(`${esc(exName(i.ex))}: ${o.sets} → ${i.sets} sets`)});
+  const a=oe.filter(x=>ne.includes(x)),b=ne.filter(x=>oe.includes(x));if(a.join()!==b.join())L.push("New exercise order");return L}
+function routineOffer(e){const w=e.w;if(!w||!(w.items||[]).length)return null;const rs=S.profile.routines||[];const nw=routineFromWorkout(w);
+  const nm=x=>(x||"").trim().toLowerCase();const r=rs.find(x=>x.id===w.rid)||rs.find(x=>nm(x.name)&&nm(x.name)===nm(w.name));
+  if(!r)return{isNew:true,name:(w.name&&w.name!=="Workout")?w.name:"My routine",items:nw};
+  const lines=routineDiff(r.items||[],nw);return lines.length?{id:r.id,name:r.name,items:nw,lines}:null}
+function routineCardHTML(){const x=S.edit.rt;if(!x)return"";
+  if(x.done)return`<div class="card stack" style="gap:8px"><div class="eyebrow">Routine</div><div style="font-size:15px">✓ ${x.isNew?`Saved as a new routine, <b>${esc(x.name)}</b>.`:`<b>${esc(x.name)}</b> updated. Next time you start it, it'll match today.`}</div><button class="txt" style="align-self:flex-start" data-act="rtundo">Undo</button></div>`;
+  if(x.isNew)return`<div class="card stack" style="gap:8px"><div class="eyebrow">Routine</div><div style="font-size:15px">Want to do this one again? Save today's exercises and sets as a routine.</div><button class="btn ghost" data-act="rtupd">Save as a routine</button></div>`;
+  return`<div class="card stack" style="gap:8px"><div class="eyebrow">Routine</div><div style="font-size:15px">Today was different from your <b>${esc(x.name)}</b> routine:</div>
+  <div class="stack" style="gap:4px;font-size:14px">${x.lines.slice(0,8).join("<br>")}${x.lines.length>8?`<br><span class="muted">+${x.lines.length-8} more</span>`:""}</div>
+  <button class="btn" data-act="rtupd">Make this my ${esc(x.name)} routine</button>
+  <div class="muted" style="font-size:12px">Saves today's exercises, order and number of sets. Leave it and the routine stays as it was.</div></div>`}
+function openSummary(e){const sum=summarize(e);if(!sum.sets)return false;S.edit={kind:"summary",sum,rt:routineOffer(e)};renderSheet();prepCard();return true}
 
 /* ---------- weekly summary document ----------
    A tall, paper-style image (1080 px wide, height follows the content) built on the phone from your own numbers:
@@ -1734,7 +1760,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.7";
+const APP_VERSION="2026-12-17.8";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2174,7 +2200,7 @@ function render(){renderTabs();renderView()}
 /* ---------- saving ---------- */
 let saveTimer=null,saving=null,again=null;
 function setSave(t){S.saveState=t;const el=$("#savestate");if(el)el.textContent=t}
-function cleanW(w){return{name:(w.name||"Workout").slice(0,80),date:w.date||ymd(new Date()),created:w.created||Date.now(),...(w.np?{np:true}:{}),items:w.items.map(it=>({ex:it.ex,...(it.at?{at:it.at}:{}),sets:it.sets.map(s=>({w:num(s.w),r:s.r==null||s.r===""?null:Math.max(0,parseInt(s.r)||0),...((s.d!=null&&s.d!=="")||(s.t!=null&&s.t!=="")?{d:num(s.d),t:parseMin(s.t)}:{})}))}))}}
+function cleanW(w){return{name:(w.name||"Workout").slice(0,80),date:w.date||ymd(new Date()),created:w.created||Date.now(),...(w.np?{np:true}:{}),...(w.rid?{rid:String(w.rid).slice(0,40)}:{}),items:w.items.map(it=>({ex:it.ex,...(it.at?{at:it.at}:{}),...(it.sw?{sw:it.sw}:{}),sets:it.sets.map(s=>({w:num(s.w),r:s.r==null||s.r===""?null:Math.max(0,parseInt(s.r)||0),...((s.d!=null&&s.d!=="")||(s.t!=null&&s.t!=="")?{d:num(s.d),t:parseMin(s.t)}:{})}))}))}}
 function scheduleSave(){if(!S.edit||S.edit.kind!=="workout")return;S.edit.dirty=true;S.edit.touched=true;setSave("Editing");clearTimeout(saveTimer);saveTimer=setTimeout(()=>flush(),900)}
 function flush(e=S.edit){
   clearTimeout(saveTimer);
@@ -2194,12 +2220,12 @@ function saveProfile(){const body=JSON.parse(JSON.stringify(S.profile));queueSyn
 function newWorkout(r){
   const items=r?(r.items||[]).map(i=>({ex:i.ex,sets:Array.from({length:Math.max(1,i.sets||3)},()=>({w:"",r:""}))})):[];
   const id=S.wcol.doc().id;
-  S.edit={kind:"workout",id,w:{name:r?r.name:"Workout",date:ymd(new Date()),created:Date.now(),items},dirty:items.length>0,saved:false,stage:r?null:"start"};
+  S.edit={kind:"workout",id,w:{name:r?r.name:"Workout",date:ymd(new Date()),created:Date.now(),...(r?{rid:r.id}:{}),items},dirty:items.length>0,saved:false,stage:r?null:"start"};
   S.confirm=null;S.saveState="";renderSheet();if(items.length)scheduleSave();
 }
 function routineItems(r){return(r.items||[]).map(i=>({ex:i.ex,sets:Array.from({length:Math.max(1,i.sets||3)},()=>({w:"",r:""}))}))}
 async function postRun(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;const {id:_,np,...rest}=w;await S.wcol.doc(id).set(rest);toast("Posted to your feed")}
-function openWorkout(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;S.edit={kind:"workout",id,w:JSON.parse(JSON.stringify({name:w.name,date:w.date,created:w.created,...(w.np?{np:true}:{}),items:w.items||[]})),saved:true};S.edit.w.items.forEach(it=>it.sets.forEach(s=>{if(s.w==null)s.w="";if(s.r==null)s.r=""}));S.confirm=null;S.saveState="Saved";renderSheet()}
+function openWorkout(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;S.edit={kind:"workout",id,w:JSON.parse(JSON.stringify({name:w.name,date:w.date,created:w.created,...(w.np?{np:true}:{}),...(w.rid?{rid:w.rid}:{}),items:w.items||[]})),saved:true};S.edit.w.items.forEach(it=>it.sets.forEach(s=>{if(s.w==null)s.w="";if(s.r==null)s.r=""}));S.confirm=null;S.saveState="Saved";renderSheet()}
 function rerenderSheetKeepScroll(){const b=document.querySelector("#sheet .sh-b");const y=b?b.scrollTop:0;renderSheet();const nb=document.querySelector("#sheet .sh-b");if(nb)nb.scrollTop=y}
 
 document.addEventListener("click",async ev=>{
@@ -2231,6 +2257,13 @@ document.addEventListener("click",async ev=>{
       S.confirm=null; /* summarize() needs S.edit still pointing at this workout */
       if(!(e.touched&&e.saved&&e.stage!=="start"&&openSummary(e))){S.edit=null;renderSheet()}
       renderView();if(e.saved)queueSync();break}
+    case"rtupd":{const x=S.edit?.rt;if(!x||x.done)break;const rs=[...(S.profile.routines||[])];
+      if(x.isNew){let n=x.name,k=2;while(rs.some(r=>r.name===n))n=`${x.name} (${k++})`;x.name=n;x.newId="r"+Date.now().toString(36);rs.push({id:x.newId,name:n,items:x.items})}
+      else{const i=rs.findIndex(r=>r.id===x.id);if(i<0){toast("That routine was deleted");break}x.old=rs[i];rs[i]={...rs[i],items:x.items}}
+      S.profile.routines=rs;x.done=true;rerenderSheetKeepScroll();render();await saveProfile();break}
+    case"rtundo":{const x=S.edit?.rt;if(!x||!x.done)break;let rs=[...(S.profile.routines||[])];
+      if(x.isNew)rs=rs.filter(r=>r.id!==x.newId);else{const i=rs.findIndex(r=>r.id===x.id);if(i>=0&&x.old)rs[i]=x.old}
+      S.profile.routines=rs;x.done=false;rerenderSheetKeepScroll();render();await saveProfile();break}
     case"showsum":{const e=S.edit;await flush(e);if(!openSummary(e))toast("Log at least one set first");break}
     case"sharecard":{const e=S.edit;if(e?.card)await shareFile(e.card,`litew8-${e.sum.date}.png`,`${e.sum.name} · LITEW8`);break}
     case"syncsave":t.disabled=true;t.textContent="Connecting…";await saveSyncSettings();if(t.isConnected){t.disabled=false;t.textContent="Connect"}break;
@@ -2257,7 +2290,7 @@ document.addEventListener("click",async ev=>{
     case"rmex":S.edit.w.items.splice(+d.i,1);rerenderSheetKeepScroll();scheduleSave();break;
     case"ask":S.confirm=d.k||null;if(S.edit)rerenderSheetKeepScroll();else renderView();break;
     case"delw":{const id=S.edit.id;clearTimeout(saveTimer);S.edit.dirty=false;await saving;try{await S.wcol.doc(id).delete();S.edit=null;S.confirm=null;renderSheet();toast("Workout deleted")}catch(e){toast("Couldn't delete. Try again.")}break}
-    case"applyr":{const r=(S.profile.routines||[]).find(x=>x.id===d.id);if(!r)break;const w=S.edit.w;w.items=routineItems(r);if(!w.name||w.name==="Workout")w.name=r.name;S.edit.stage=null;renderSheet();scheduleSave();break}
+    case"applyr":{const r=(S.profile.routines||[]).find(x=>x.id===d.id);if(!r)break;const w=S.edit.w;w.items=routineItems(r);w.rid=r.id;if(!w.name||w.name==="Workout")w.name=r.name;S.edit.stage=null;renderSheet();scheduleSave();break}
     case"blankstart":S.edit.stage=null;renderSheet();S.layer={kind:"pick",q:"",m:""};renderLayer();break;
     case"upex":{const it=S.edit.w.items;const i=+d.i;[it[i-1],it[i]]=[it[i],it[i-1]];rerenderSheetKeepScroll();scheduleSave();break}
     case"swapex":S.layer={kind:"pick",q:"",m:"",swap:+d.i};renderLayer();break;
@@ -2267,7 +2300,7 @@ document.addEventListener("click",async ev=>{
         /* sets already done stay on the original exercise (so its history is right); the rest move to the new one, blank */
         const i=S.layer.swap,it=S.edit.w.items[i];const done=it.sets.filter(s=>parseInt(s.r)>0);
         const left=Math.max(1,it.sets.length-done.length);const blank=Array.from({length:left},()=>({w:"",r:""}));
-        if(done.length){it.sets=done;S.edit.w.items.splice(i+1,0,{ex:d.ex,sets:blank});toast(`Swapped. Your ${done.length} finished set${done.length>1?"s stay":" stays"} on ${exName(it.ex)}.`)}
+        if(done.length){it.sets=done;S.edit.w.items.splice(i+1,0,{ex:d.ex,sw:it.ex,sets:blank});toast(`Swapped. Your ${done.length} finished set${done.length>1?"s stay":" stays"} on ${exName(it.ex)}.`)}
         else{it.ex=d.ex;it.sets=blank}
         scheduleSave();S.layer=null;renderLayer();rerenderSheetKeepScroll();break}
       if(S.edit.kind==="workout"){const prev=prevFor(d.ex,S.edit.w);S.edit.w.items.push(isCardio(d.ex)?{ex:d.ex,sets:[{d:"",t:""}]}:{ex:d.ex,sets:Array.from({length:prev?prev.sets.length:3},()=>({w:"",r:""}))});scheduleSave()}else S.edit.r.items.push({ex:d.ex,sets:3});S.layer=null;renderLayer();rerenderSheetKeepScroll();const b=document.querySelector("#sheet .sh-b");if(b)b.scrollTop=b.scrollHeight;break}

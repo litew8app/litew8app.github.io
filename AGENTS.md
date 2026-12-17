@@ -68,7 +68,7 @@ Everything except the social features works offline and without an account.
 - Shane uses it on his Android phone via Chrome → "Add to Home screen". iPhone friends add it from Safari.
 - No native version of LITEW8 exists yet, Android or iOS. `main` and `beta` have no Capacitor project, `package.json` or build step. A throwaway
   Android test app ("LITEW8 Test") is on the `android-test` branch; see "Android test app" under Open questions.
-- Live version: 2026-12-15.5. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
+- Live version: 2026-12-17.8. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
 
 ## How it's built
 - Files: `index.html` (the app), `social.js` (social features, see Social), `sw.js` (offline copy; bump `CACHE` name when adding files to it),
@@ -130,6 +130,11 @@ Everything except the social features works offline and without an account.
 - Machine swap (⇄ on an exercise): `swapCandidates()` ranks stand-ins by shared main muscles, same movement
   (`MOVES` word groups: press/row/curl…), and whether Shane has logged it (`lastDone()`). Sets already finished
   stay on the original exercise and the rest move to the new one, so each machine's history stays accurate.
+- Update routine from a workout (2026-12-17, Shane's ask): the "Workout done" screen has a Routine card (`routineCardHTML()`). A workout
+  started from a routine remembers it as `rid` (kept by `cleanW()`); older ones match a routine by name. `routineFromWorkout()` turns
+  today into routine items (exercise + number of set rows, in order); a swap made after some sets were done (new item has `sw` = old
+  exercise id) counts as a replacement with the combined set count. `routineDiff()` lists what changed; no changes = no card.
+  "Make this my … routine" overwrites the routine's items (Undo on the card). No matching routine = "Save as a routine".
 - Summary card: `makeCard()` draws the "Workout done" numbers on a 1080×1350 PNG; `shareFile()` uses Android's
   share menu (`navigator.share` with files), falling back to a download. Also reachable from a saved workout
   ("Summary & share card"). In the Capacitor app this will need the Share plugin.
