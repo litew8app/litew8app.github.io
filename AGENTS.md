@@ -26,7 +26,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
   (not standalone), at most every 3 days (localStorage `<prefix>welcomeSeen`) until installed. Steps per platform
   (`wlPlatform()`: ios / ios-other / ios-inapp / android / android-inapp / desktop). Android gets a one-tap Install button
   via `beforeinstallprompt`. iPhone steps say to create the account AFTER adding to Home Screen (separate storage).
-  Backup & look → "Add LITEW8 to your Home Screen" reopens it.
+  Backup & look → "Add LITEW8 to your Home Screen" reopens it. On Android the card leads with the app download (`APK_URL`), web version second (2026-12-17).
 - Android app ID: **`com.shanedwyer.workoutlog`**. This is permanent. Never change it: a different ID makes
   Android treat it as a new app, so updates won't install over the old one and data is lost.
 - The repo is named `litew8app.github.io` so the app sits at the root address. Renaming the repo or organization

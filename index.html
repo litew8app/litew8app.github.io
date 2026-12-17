@@ -1734,7 +1734,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.4";
+const APP_VERSION="2026-12-17.5";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2407,6 +2407,8 @@ function wlPlatform(){const u=navigator.userAgent||"";
   if(ios)return inapp?"ios-inapp":(/CriOS|FxiOS|EdgiOS/.test(u)?"ios-other":"ios");
   if(/Android/.test(u))return inapp?"android-inapp":"android";
   return "desktop"}
+/* Always the newest Android app from the Releases page (native/). */
+const APK_URL="https://github.com/litew8app/litew8app.github.io/releases/latest/download/LITEW8.apk";
 const WL_KEY=()=>LS_PREFIX+"welcomeSeen";
 function maybeWelcome(){
   if(isInstalled()||location.protocol==="file:")return;
@@ -2433,9 +2435,13 @@ function openWelcome(){
   const el=document.createElement("div");el.id="welcome";el.className="wl";el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-labelledby","wl-h");
   el.innerHTML=`<div class="wl-card">
     <img class="wl-icon" src="icons/icon-192-v3.png" alt="" width="72" height="72">
-    <h2 id="wl-h">Put LITEW8 on your ${pf==="desktop"?"phone":"Home Screen"}</h2>
-    <p class="wl-sub">It's a free web app, so there's no app store. Once it's on your Home Screen it opens full-screen like any app and works offline at the gym.</p>
-    <button id="wl-install" class="btn" data-wl="install" ${installEvt&&pf==="android"?"":"hidden"}>Install LITEW8</button>
+    <h2 id="wl-h">${pf==="android"?"Get LITEW8 for Android":`Put LITEW8 on your ${pf==="desktop"?"phone":"Home Screen"}`}</h2>
+    ${pf==="android"?`<p class="wl-sub">The free app can add your Strava runs to your log, keeps itself updated and works offline at the gym.</p>
+    <a class="btn" href="${APK_URL}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Download the app</a>
+    <p class="wl-sub">When it's downloaded, tap it to install. Android will warn you because it isn't from the Play Store. Then sign in with your LITEW8 account and your workouts come over.</p>
+    <p class="wl-sub" style="margin-top:8px;font-weight:700;color:var(--fg)">Or use the web version</p>`
+    :`<p class="wl-sub">It's a free web app, so there's no app store. Once it's on your Home Screen it opens full-screen like any app and works offline at the gym.</p>`}
+    <button id="wl-install" class="btn ${pf==="android"?"quiet":""}" data-wl="install" ${installEvt&&pf==="android"?"":"hidden"}>${pf==="android"?"Install the web version":"Install LITEW8"}</button>
     <ol class="wl-steps">${steps.map(t=>`<li><span>${t}</span></li>`).join("")}</ol>
     ${/inapp|desktop/.test(pf)?`<button class="btn quiet" data-wl="copy">Copy link</button>`:""}
     <button class="txt wl-later" data-wl="later">${pf==="desktop"?"Look around on this computer":"Not now, keep using it in the browser"}</button>
