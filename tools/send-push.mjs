@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 import webpush from "web-push";
 
 const key = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
@@ -54,7 +55,7 @@ const subs = await db.collection("pushsubs").get();
 let sent = 0, gone = 0;
 for (const s of subs.docs) {
   const d = s.data();
-  if (!d.uid || !d.sub || !d.sub.endpoint) continue;
+  if (!d.uid || !d.sub || !(d.sub.endpoint || d.sub.fcm)) continue; // fcm = the Android app
   const since = d.last || d.at || Timestamp.now();
   const raw = (await db.collection("users").doc(d.uid).collection("notes").where("at", ">", since).orderBy("at").limit(30).get()).docs.map(x => x.data());
   if (!raw.length) continue;
@@ -63,14 +64,16 @@ for (const s of subs.docs) {
   const newest = notes[notes.length - 1];
   const body = line(newest) + (notes.length > 1 ? ` (+${notes.length - 1} more)` : "");
   const payload = JSON.stringify({ title: "LITEW8", body, url: APP_URL + "?open=notes", tag: "litew8-notes", n: notes.length });
+  // Claim these notes first, so this job and the instant service (tools/notify) never send the same one twice.
+  try { await s.ref.update({ last: lastAt }, { lastUpdateTime: s.updateTime }); } catch (e) { continue; }
   try {
-    await webpush.sendNotification(d.sub, payload, { TTL: 86400, urgency: "high" });
+    if (d.sub.fcm) await getMessaging().send({ token: d.sub.fcm, data: { title: "LITEW8", body }, android: { priority: "high", ttl: 86400000 } });
+    else await webpush.sendNotification(d.sub, payload, { TTL: 86400, urgency: "high" });
     sent++;
   } catch (e) {
-    if (e.statusCode === 404 || e.statusCode === 410) { await s.ref.delete(); gone++; continue; }
-    console.log(`::warning::Push failed for one phone (${e.statusCode || ""} ${String(e.body || e.message).slice(0, 120)})`);
+    if (e.statusCode === 404 || e.statusCode === 410 || e.code === "messaging/registration-token-not-registered") { await s.ref.delete(); gone++; continue; }
+    console.log(`::warning::Push failed for one phone (${e.statusCode || e.code || ""} ${String(e.body || e.message).slice(0, 120)})`);
   }
-  await s.ref.update({ last: lastAt });
 }
 console.log(`${key.project_id}: ${subs.size} phone(s), ${sent} notification(s) sent, ${gone} removed`);
 process.exit(0);

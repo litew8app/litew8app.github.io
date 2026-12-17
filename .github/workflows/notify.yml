@@ -1,0 +1,36 @@
+# Deploys the instant-notification service (tools/notify) to Shane's free Cloudflare account.
+# Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and the Firebase keys the other jobs already use.
+name: Notification service
+on:
+  push:
+    branches: [main, beta]
+    paths: ["tools/notify/**", ".github/workflows/notify.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: notify
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: tools/notify }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check the message sealing against a standard library
+        run: npm i --no-save --no-audit --no-fund http_ece@1 && node test.mjs
+      - name: Deploy
+        run: npx --yes wrangler@4 deploy
+      - name: Give it the Firebase keys
+        env:
+          SA_LIVE: ${{ secrets.FIREBASE_SA_LIVE }}
+          SA_BETA: ${{ secrets.FIREBASE_SA_BETA }}
+        run: |
+          [ -n "$SA_LIVE" ] && printf '%s' "$SA_LIVE" | npx --yes wrangler@4 secret put FIREBASE_SA_LIVE
+          [ -n "$SA_BETA" ] && printf '%s' "$SA_BETA" | npx --yes wrangler@4 secret put FIREBASE_SA_BETA
+          true

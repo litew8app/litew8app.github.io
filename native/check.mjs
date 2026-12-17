@@ -2,10 +2,10 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, cpSync } from "node:fs";
 const P = "com.shanedwyer.workoutlog", WEB = "/tmp/srv";
-const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 5e7 }), sh = c => { try { return adb("shell", c); } catch (e) { return String(e.stdout || ""); } };
+const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 5e7, timeout: 90000 }), sh = c => { try { return adb("shell", c); } catch (e) { return String(e.stdout || ""); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync("shots", { recursive: true });
-const shot = n => writeFileSync(`shots/${n}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 5e7 }));
+const shot = n => writeFileSync(`shots/${n}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 5e7, timeout: 30000 }));
 async function js(expr, ms = 20000) { // run something in the app's page
   const pid = sh(`pidof ${P}`).trim(); adb("forward", "tcp:9333", `localabstract:webview_devtools_remote_${pid}`);
   const t = (await (await fetch("http://127.0.0.1:9333/json")).json()).find(x => x.type === "page");
@@ -19,6 +19,7 @@ const start = async () => { sh(`am force-stop ${P}`); await sleep(500); sh(`am s
 const READY = "typeof S!=='undefined'&&S.loaded&&!!window.Native&&Native._n.build>0";
 const front = () => sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").includes(P);
 const back = async () => { sh("input keyevent 4"); await sleep(1200); };
+setTimeout(() => { console.log("::error::took too long"); process.exit(1); }, 14 * 60000).unref();
 const srv = spawn("python3", ["-m", "http.server", "8123", "--directory", WEB], { stdio: "ignore" });
 try {
   adb("wait-for-device"); await sleep(5000); adb("install", "-r", "check.apk"); console.log("ok   installed");
