@@ -521,6 +521,29 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
 - iOS bundle ID: permanent once published, not chosen. (Android's is `com.shanedwyer.workoutlog`.)
 - What would a native app add for users: Apple Health, widgets, Apple Watch, Live Activities? Shane hasn't asked for any of these.
 
+### Android app (built 2026-12-17, folder `native/`)
+Same web code inside a Capacitor 8 shell. App ID `com.shanedwyer.workoutlog`, address inside the app `https://localhost`: never change either
+(phone data is tied to both). `NATIVE` in index.html is true there and loads `native.js` (never on the website).
+- **Everyday updates need no new app.** `pages.yml` runs `native/build-www.mjs list` → `app-files.json` (version, commit time, checksum per file).
+  `Updates.kt` checks it on open, downloads changed files, and uses them on the next start (or when back after 5+ minutes with nothing open).
+  A version that doesn't reach `Updates.ready()` in two starts is dropped for the last good one. New runtime files must be added to `KEEP` in
+  build-www.mjs. If web code needs a new shell feature, raise `MIN_SHELL` there to the first build number that has it.
+- **New app builds**: a push to main touching `native/**` runs `android.yml`: build, `native/check.mjs` uses the app on an emulator, sign, GitHub
+  Release `android-<n>` with `LITEW8.apk`. The app offers it. Download link: /releases/latest/download/LITEW8.apk. Pushes to beta only build and check.
+- **Signing key**: secret `ANDROID_SIGNING` = `password:base64 keystore`. Shane has the only backup. If it's lost, everyone must uninstall and reinstall.
+- **Strava runs** (native.js, `RunsPlugin.kt`): Strava → Health Connect → log. Only `com.strava`, last 30 days, from the day it was connected (older ones
+  by button). Workout id `hc<start seconds base36>`. `np:true` = not posted to the feed until "Post to feed", or never set when auto-post is on
+  (off by default). Skips lifting types and anything already logged by hand. Not yet confirmed with a real Strava run.
+- Files: `Files.piece/save/share` (chunks). Back button: `lw8Back()`. The emulator check copy draws without hardware graphics on purpose.
+- Google requires developer registration for apps outside the Play Store: global in 2027, US date not announced. A free limited account covers 20 devices.
+
+### Instant notifications (2026-12-17, `tools/notify/`)
+Cloudflare Worker `litew8-notify.litew8.workers.dev` (Shane's free account; `notify.yml` deploys it with secrets CLOUDFLARE_API_TOKEN /
+CLOUDFLARE_ACCOUNT_ID). After `note()` saves a bell note, `nudge(to)` calls it; it checks the caller's sign-in, reads the new notes itself and sends.
+Browser push for iPhone/web, Firebase Cloud Messaging for the Android app (`pushsubs` doc `sub:{fcm}`). Free plan allows 10 ms of computing per call.
+`tools/send-push.mjs` (GitHub timer) stays as the backup; both claim `last` before sending so nothing is sent twice.
+Android notifications stay hidden until `ANDROID` in social.js has the app's public Firebase ids.
+
 ### Android test app (started 2026-12-17, branch `android-test` only)
 - Throwaway app "LITEW8 Test", folder `android-test/`, app ID `com.shanedwyer.litew8test`, its own data. Not LITEW8. Its README.md has the details.
 - It answers two questions before the real Android app is built: do Strava runs reach us through Health Connect, and can an app update itself
@@ -541,14 +564,7 @@ Nothing is built or chosen. This section is facts, limits and open questions, so
 - All data stored on the phone (IndexedDB), photos included, with Export / Import backup buttons.
 - Fully offline.
 
-- **Go given 2026-12-17** to build the full Android app, after fixing anything that's off first (sync rewrite, see Social → Phase 3).
-  Checked in the code 2026-12-17; each of these breaks or misleads inside the Android shell and needs handling there:
-  `a.download` saves (backup export, `saveFile()`, share fallback) and `navigator.share` → Filesystem/Share plugins; `CHANNEL` comes from
-  the web path; service worker not needed (files ship in the app, updates swap them as in the test app); welcome / "Add to Home Screen"
-  card, `isInstalled()` and `pushBanner()` must treat the shell as installed; Web Push doesn't exist there, so notifications need
-  Firebase Cloud Messaging (free) plus a change in `tools/send-push.mjs`; Back button must close sheets, not the app.
-  Progress photos don't sync: move them once with Export (Include) → Import.
-
+- **Built 2026-12-17**, see "Android app" below. The older points here are the original goals.
 - When converting: the backup export currently downloads through the browser; inside the Android app it will
   need Capacitor's Filesystem/Share plugins instead. Shane moves his data over with Export → Import.
 
