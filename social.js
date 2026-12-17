@@ -817,7 +817,29 @@
       const asst = typeof isAssist === "function" && isAssist(it.ex); // assisted machine: a higher number isn't a PR
       return { ex: it.ex, name, p: mus.p || [], s: mus.s || [], sets, pr: !asst && before > 0 && best > before };
     }).filter(Boolean);
-    return { date: w.date, created: w.created || 0, name: w.name || "", units, items };
+    const sum = postSum(w);
+    return { date: w.date, created: w.created || 0, name: w.name || "", units, items, ...(sum ? { sum } : {}) };
+  }
+  /* The "Workout done" numbers (index.html summarize()) for a feed post, worked out on the POSTER's phone, which has
+     their whole history. Friends draw them as a card (sumPost()), so the feed looks like the share card without
+     sending a picture: a few hundred bytes instead of a few hundred KB per post. Weights are in the poster's units. */
+  const sumCache = new Map();
+  function postSum(w) {
+    if (typeof summarize !== "function") return null;
+    // depends on this workout and the ones before it; key on both so edits to either redo it
+    const key = w.id + "|" + JSON.stringify(w.items) + "|" + (S.workouts || []).filter(o => o.date <= w.date).length + "|" + JSON.stringify(S.profile && S.profile.exSettings || {}).length;
+    if (sumCache.has(key)) return sumCache.get(key);
+    let out = null; const keep = S.edit;
+    try {
+      S.edit = { id: w.id }; // summarize()/coachFor() leave out the workout in S.edit, so "last time" isn't this one
+      const r = summarize({ id: w.id, w });
+      const r1 = v => v == null || !isFinite(v) ? null : Math.round(v * 10) / 10;
+      if (r && r.sets) out = { v: 1, sets: r.sets, vol: Math.round(r.vol), vd: r1(r.volDelta), up: r.up, same: r.same, dn: r.down,
+        prs: r.prs, reps: r.reps.filter(e => !r.prs.includes(e)),
+        ex: r.ex.map(x => ({ ex: x.ex, d: r1(x.delta), j: x.jump || 0, ...(x.ast ? { a: 1 } : {}) })) };
+    } catch (e) { out = null; } finally { S.edit = keep; }
+    if (sumCache.size > 300) sumCache.clear();
+    sumCache.set(key, out); return out;
   }
   /* Profile summary: worked out here on the phone from ALL of this person's history (friends only get the last
      60 days of workouts, so they couldn't work out totals or all-time bests themselves). Shared with the workouts
@@ -1640,6 +1662,37 @@
       paint(); say("Couldn't react. Check your signal.");
     }
   }
+  // A shared workout that carries "Workout done" numbers, drawn to look like the share card (index.html makeCard()).
+  function sumPost(w) {
+    const sm = w.sum, to = (S.profile && S.profile.units) || "lb", from = w.units || to;
+    const cv = v => from === to ? v : (to === "kg" ? v * 0.453592 : v / 0.453592);
+    const vol = Math.round(cv(sm.vol)), jmp = v => +(Math.round(cv(v) * 2) / 2).toFixed(1);
+    const nrec = (sm.prs || []).length + (sm.reps || []).length;
+    const head = nrec ? `${nrec} record${nrec > 1 ? "s" : ""} today` : sm.up > sm.dn ? "More than last time" : "Workout logged";
+    const vd = sm.vd == null ? "–" : `${sm.vd > 0 ? "+" : ""}${Math.round(sm.vd)}%`;
+    let date = w.date; try { date = fmtD(w.date); } catch (e) {}
+    const used = new Set();
+    const rows = (sm.ex || []).map(x => {
+      const i = (w.items || []).findIndex((it, k) => !used.has(k) && it.ex === x.ex); if (i < 0) return "";
+      used.add(i); const it = w.items[i];
+      const txt = it.cardio ? it.sets.map(y => cardioFmt(y, it.du)).join(", ") : it.sets.map(y => wFmt(y, from)).join(", ");
+      const right = it.cardio ? "" : x.j ? `${x.a ? "−" : "+"}${jmp(x.j)} ${x.a ? "assist" : to} ↑` : x.d == null ? "new" : `${x.d > 0 ? "+" : ""}${x.d.toFixed(1)}%`;
+      const rc = x.j ? "g" : x.d == null ? "m" : x.d > 0.5 ? "g" : x.d < -0.5 ? "w" : "m";
+      return `<div class="lwc-ex"><div class="lwc-er"><b>${h(it.name)}</b><span class="lwc-d ${rc}">${h(right)}</span></div>
+        <div class="lwc-st">${h(txt)}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`;
+    }).join("");
+    const nameOf = e => { const it = (w.items || []).find(x => x.ex === e); return it ? it.name : e; };
+    const recs = (sm.prs || []).map(e => ["PR", e]).concat((sm.reps || []).map(e => ["REP", e]));
+    return `<div class="lwc">
+      <div class="lwc-top"><span class="lwc-brand">LITE<b>W8</b></span><span class="lwc-date">${h(date)}</span></div>
+      <div class="lwc-title">${h((w.name || "Workout").toUpperCase())}</div>
+      <div class="lwc-head${nrec ? " on" : ""}">${h(head)}</div>
+      <div class="lwc-tiles"><div><span>SETS</span><b>${sm.sets}</b></div><div><span>VOLUME ${to.toUpperCase()}</span><b>${vol >= 10000 ? Math.round(vol / 1000) + "k" : vol.toLocaleString()}</b></div><div><span>VS LAST TIME</span><b class="${sm.vd == null ? "m" : sm.vd >= 0 ? "g" : "w"}">${vd}</b></div></div>
+      ${recs.length ? `<div class="lwc-recs">${recs.map(([k, e]) => `<div><span class="lwc-pill">${k}</span>${h(nameOf(e))}</div>`).join("")}</div>` : ""}
+      <div class="lwc-exs">${rows}</div>
+      <div class="lwc-foot"><span class="g">▲ ${sm.up} beat</span><span class="m">= ${sm.same} matched</span><span class="w">▼ ${sm.dn} below</span></div>
+    </div>`;
+  }
   function feedBlock() {
     const share = shareOn() ? "" : `<div class="notice" style="font-size:13px">Your workouts aren't being shared. <button class="txt" data-s="opensettings">Turn on sharing</button> so friends can see them.</div>`;
     if (!(st.friends || []).length && !shareOn()) return `${share}<div class="card stack" style="gap:10px"><div class="muted" style="font-size:14px">Add friends and their workouts show up here.</div><button class="btn quiet" data-s="open">Add friends</button></div>`;
@@ -1663,13 +1716,14 @@
       const who = (w.reacts || []).map(r => r.name).filter(Boolean);
       const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
       const prs = (w.items || []).filter(it => it.pr).length;
-      return `<div class="card soc-post xp" data-post="${h(w.who.uid + "/" + w.id)}">
+      const wide = !!(w.sum && w.sum.v === 1);
+      return `<div class="card soc-post xp${wide ? " xw" : ""}" data-post="${h(w.who.uid + "/" + w.id)}">
         <button class="soc-name xp-av" data-s="prof" data-u="${h(w.who.uid)}" aria-label="${h(w.who.name || "")}">${avatar(w.who.uid, w.who.name, 40)}</button>
-        <div class="xp-b">
         <div class="xp-h"><button class="soc-name" data-s="prof" data-u="${h(w.who.uid)}"><b>${h(w.who.self ? "You" : w.who.name)}</b></button><span class="muted xp-t">@${h(w.who.username)} · ${h(relDay(w.date))}</span></div>
-        <div class="muted" style="font-size:14px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
+        <div class="xp-b">
+        ${wide ? sumPost(w) : `<div class="muted" style="font-size:14px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
         <div class="xp-exs">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
-          <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>
+          <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>`}
         <div class="row xp-acts">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${h(e)}" ${w.who.self ? "disabled" : ""}>${h(e)}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}${w.who.self ? "" : `<button class="soc-react more" data-s="reactpick" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" aria-label="More reactions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="13" r="8"/><path d="M8 15.5c1.6 1.6 4.4 1.6 6 0M8.5 11h.01M13.5 11h.01M19 2v6M16 5h6"/></svg></button>`}
           ${who.length ? `<span class="muted" style="font-size:12px">${h(who.slice(0, 3).join(", "))}${who.length > 3 ? " +" + (who.length - 3) : ""}</span>` : ""}
           ${w.who.self ? "" : `<button class="txt xp-copy" data-s="copyr" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Copy as routine</button>`}</div>
@@ -2306,6 +2360,32 @@
       .soc-feed .xp-copy{font-size:13px;margin-left:auto;color:var(--muted);font-weight:600}
       .soc-feed .xp .soc-cmts{border-top:0;padding-top:0}
       .soc-feed .xp-end{text-align:center;font-size:13px;padding:22px 0 8px}
+      .soc-feed .xp>.xp-h{grid-column:2;grid-row:1}.soc-feed .xp>.xp-av{grid-row:1/3}.soc-feed .xp>.xp-b{grid-column:2}
+      .soc-feed .xp{row-gap:6px}.soc-feed .xp.xw{row-gap:10px}
+      .soc-feed .xp.xw>.xp-av{grid-row:1}.soc-feed .xp.xw>.xp-h{align-self:center}.soc-feed .xp.xw>.xp-b{grid-column:1/-1}
+      .lwc{--c-bg:#0d0f12;--c-sur:#161a1f;--c-line:#262c34;--c-fg:#e8ebef;--c-mut:#8b95a1;--c-acc:#8a63ff;--c-good:#4fd08f;--c-warn:#f0925e;
+        background:radial-gradient(120% 70% at 88% -8%,rgba(138,99,255,.42),rgba(138,99,255,0) 70%),var(--c-bg);color:var(--c-fg);
+        border-radius:16px;padding:18px 18px 16px;font-family:Figtree,system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+      .lwc .g{color:var(--c-good)}.lwc .w{color:var(--c-warn)}.lwc .m{color:var(--c-mut)}
+      .lwc-top{display:flex;justify-content:space-between;align-items:baseline}
+      .lwc-brand{font:800 22px/1 "Saira Condensed",sans-serif;letter-spacing:.3px}.lwc-brand b{color:var(--c-acc);font-weight:800}
+      .lwc-date{font-size:13px;font-weight:600;color:var(--c-mut)}
+      .lwc-title{font:800 40px/0.95 "Saira Condensed",sans-serif;margin-top:6px;overflow-wrap:anywhere}
+      .lwc-head{font-size:16px;font-weight:600;color:var(--c-mut);margin-top:-4px}.lwc-head.on{color:var(--c-acc)}
+      .lwc-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+      .lwc-tiles>div{background:var(--c-sur);border:1px solid var(--c-line);border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+      .lwc-tiles span{font-size:10px;font-weight:700;color:var(--c-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .lwc-tiles b{font:600 22px/1.1 "IBM Plex Mono",monospace;white-space:nowrap}
+      .lwc-recs{display:flex;flex-direction:column;gap:7px;font-size:15px;font-weight:600}
+      .lwc-recs>div{display:flex;align-items:center;gap:10px;min-width:0}
+      .lwc-pill{flex:none;background:var(--c-acc);color:#0f0a20;font-size:12px;font-weight:700;border-radius:99px;padding:3px 0;width:44px;text-align:center}
+      .lwc-exs{display:flex;flex-direction:column}
+      .lwc-ex{padding:9px 0;border-bottom:1px solid var(--c-line);display:flex;flex-direction:column;gap:2px}
+      .lwc-er{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.lwc-er b{font-size:15px;font-weight:700;min-width:0}
+      .lwc-d{font:600 14px "IBM Plex Mono",monospace;white-space:nowrap}
+      .lwc-st{font:500 12.5px/1.4 "IBM Plex Mono",monospace;color:var(--c-mut)}
+      .lwc .soc-you{color:#b49bff}
+      .lwc-foot{display:flex;gap:18px;flex-wrap:wrap;font:600 13px "IBM Plex Mono",monospace;margin-top:2px}
       .soc-feed .xtabs{display:flex;align-items:stretch;border-bottom:1px solid var(--line);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-top:0!important}
       .soc-feed .xtabs>[data-s="ftab"]{flex:1;background:none;border:0;padding:0;color:var(--muted);font:inherit;font-size:15px;font-weight:600;display:flex;justify-content:center}
       .soc-feed .xtabs>[data-s="ftab"]>span{padding:13px 2px 11px;border-bottom:3px solid transparent;display:inline-flex;align-items:center;gap:6px}

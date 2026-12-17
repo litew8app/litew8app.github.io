@@ -68,7 +68,7 @@ Everything except the social features works offline and without an account.
 - Shane uses it on his Android phone via Chrome → "Add to Home screen". iPhone friends add it from Safari.
 - No native version of LITEW8 exists yet, Android or iOS. `main` and `beta` have no Capacitor project, `package.json` or build step. A throwaway
   Android test app ("LITEW8 Test") is on the `android-test` branch; see "Android test app" under Open questions.
-- Live version: 2026-12-17.8. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
+- Live version: 2026-12-17.9. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
 
 ## How it's built
 - Files: `index.html` (the app), `social.js` (social features, see Social), `sw.js` (offline copy; bump `CACHE` name when adding files to it),
@@ -325,6 +325,12 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   `openEmojiPicker()` (own element `#soc-pick`, search + category tabs + Quick/recent row in localStorage `<prefix>emrecent`).
   The list is `emoji-data.js` (made by `tools/emoji/build.js` from the emojibase-data npm package; Unicode ≤ 15.0 so
   iOS 16.4+ shows them all; no skin tones), loaded the first time the picker opens and cached by sw.js. `setReact()` does the write.
+- Summary-card posts (2026-12-17, Shane's ask): the poster's phone adds `sum` to each shared workout (`postSum()` in social.js =
+  index.html `summarize()` with `S.edit` set to that workout, cached): sets, vol, vd (vs last time %), up/same/dn, prs, reps, and per
+  exercise d (% change) / j (weight jump) / a (assisted), in the poster's units. Friends draw it with `sumPost()` as HTML that copies
+  `makeCard()`'s look (`.lwc`, fixed card colors in every theme, Saira Condensed / Figtree / IBM Plex Mono), converted to the viewer's
+  units. Not a picture on purpose: a PNG per post would be a few hundred KB and burn the free Firestore download allowance. Posts with
+  `sum` use the `.xw` layout: avatar + name on one row, card full width underneath. Posts without `sum` keep the old list.
 - Comments (2026-12-04): under each feed workout. `users/{owner}/workouts/{wid}/comments/{id}` {by, name, username, text
   1–280, at}. Owner + owner's friends read/post (as themselves, workout must exist), no editing, delete your own or any on
   your own workout (rules + test). Shows the last 2 when there are more than 3 ("Show all N"). Drafts survive feed
