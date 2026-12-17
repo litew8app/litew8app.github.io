@@ -41,6 +41,8 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pkill -f 'GradleDaemon|KotlinCompileDaemon' || true # they hold memory the emulator needs
+          sleep 3; free -m
       - name: Use the app on an Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -51,6 +53,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 8.8.8.8
           working-directory: native
           script: node check.mjs
+          disk-size: 4096M
       - name: Build the real app
         env:
           ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}

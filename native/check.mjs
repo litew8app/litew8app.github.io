@@ -21,7 +21,7 @@ const front = () => sh("dumpsys activity activities | grep -m1 -E 'topResumedAct
 const back = async () => { sh("input keyevent 4"); await sleep(1200); };
 const srv = spawn("python3", ["-m", "http.server", "8123", "--directory", WEB], { stdio: "ignore" });
 try {
-  adb("install", "-r", "check.apk");
+  adb("wait-for-device"); await sleep(5000); adb("install", "-r", "check.apk"); console.log("ok   installed");
   for (const x of ["READ_EXERCISE", "READ_DISTANCE", "WRITE_EXERCISE", "WRITE_DISTANCE"]) adb("shell", "pm", "grant", P, "android.permission.health." + x);
   sh(`pm grant ${P} android.permission.POST_NOTIFICATIONS`);
   sh(`am start -W -n ${P}/.SeedActivity`); await sleep(12000);
@@ -65,7 +65,7 @@ try {
   adb("install", "-r", "check.apk"); await start(); await until("installing over the top keeps the data", `${READY}&&S.workouts.length===2&&APP_VERSION!=='9-check'`, 60); await sleep(1500); shot("5-week");
   console.log("ALL PASSED");
 } catch (e) {
-  shot("fail"); console.log("FAILED: " + e.message); console.log(adb("logcat", "-d").split("\n").filter(l => /Capacitor|AndroidRuntime|FATAL|SEED/.test(l) && !/hidden/.test(l)).slice(-60).join("\n"));
+  console.log("FAILED: " + e.message); try { shot("fail"); } catch (x) {} let lc = ""; try { lc = adb("logcat", "-d"); } catch (x) {} console.log(lc.split("\n").filter(l => /Capacitor|AndroidRuntime|FATAL|SEED/.test(l) && !/hidden/.test(l)).slice(-60).join("\n"));
   console.log("::error::" + e.message); process.exitCode = 1;
 } finally { srv.kill(); const { readdirSync } = await import("node:fs"); for (const f of readdirSync("shots")) console.log("IMG " + f + "\n" + readFileSync("shots/" + f).toString("base64")); }
 process.exit(process.exitCode || 0);
