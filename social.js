@@ -36,7 +36,7 @@
   const channel = (typeof CHANNEL !== "undefined" && CHANNEL === "beta") ? "beta" : "live";
   const config = CONFIGS[channel];
   /* Public ids of the Android app in Firebase (Project settings → Your apps), needed for its notifications. null = not set up yet. */
-  const ANDROID = { live: null, beta: null }[channel];
+  const ANDROID = { live: { appId: "1:246082776552:android:6552b77647eea7e5b9885d", apiKey: "AIzaSyDepXNRIg5tSmd0qyEUcEM0IPWr1_V6ypw", projectId: "setrep-a6760", senderId: "246082776552" }, beta: null }[channel];
   const native = () => typeof NATIVE !== "undefined" && NATIVE;
   // The small Cloudflare service that sends phone notifications right away (tools/notify). "" = only the slower GitHub job.
   const NOTIFY_URL = "https://litew8-notify.litew8.workers.dev";

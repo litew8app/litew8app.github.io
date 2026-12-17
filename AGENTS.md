@@ -542,7 +542,7 @@ Cloudflare Worker `litew8-notify.litew8.workers.dev` (Shane's free account; `not
 CLOUDFLARE_ACCOUNT_ID). After `note()` saves a bell note, `nudge(to)` calls it; it checks the caller's sign-in, reads the new notes itself and sends.
 Browser push for iPhone/web, Firebase Cloud Messaging for the Android app (`pushsubs` doc `sub:{fcm}`). Free plan allows 10 ms of computing per call.
 `tools/send-push.mjs` (GitHub timer) stays as the backup; both claim `last` before sending so nothing is sent twice.
-Android notifications stay hidden until `ANDROID` in social.js has the app's public Firebase ids.
+The Android app's public Firebase ids (from google-services.json) are in `ANDROID` in social.js; there's no beta one.
 
 ### Android test app (started 2026-12-17, branch `android-test` only)
 - Throwaway app "LITEW8 Test", folder `android-test/`, app ID `com.shanedwyer.litew8test`, its own data. Not LITEW8. Its README.md has the details.

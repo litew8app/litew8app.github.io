@@ -51,6 +51,7 @@ try {
   if (!front()) { sh(`am start -n ${P}/.MainActivity`); await sleep(2000); }
   // photo tools and Firebase files load from inside the app
   const load = await js("Promise.all(['vendor/mediapipe-pose/pose_solution_simd_wasm_bin.wasm','vendor/firebase-13.4.0/firebase.js','exercises/bench/0.jpg','emoji-data.js'].map(async f=>{const r=await fetch(f);return r.status+' '+(await r.arrayBuffer()).byteLength}))"); if (!load.every(x => x.startsWith("200 ") && !x.endsWith(" 0"))) throw new Error("files missing: " + load); console.log("ok   bundled files: " + load);
+  console.log("     notification sign-up: " + await js("Native.push.on(false).then(t=>t?'got an address ('+t.length+' characters)':'none').catch(e=>'failed: '+(e.message||e))", 40000)); // needs Google's servers, so only reported
   // notification: shown, and tapping it opens the bell
   await js("Capacitor.Plugins.Push.test({body:'Sam commented on your workout'})"); await sleep(1500); if (!/Sam commented/.test(sh("dumpsys notification --noredact"))) throw new Error("notification not shown"); sh("cmd statusbar expand-notifications"); await sleep(2000); shot("4-notification"); sh("cmd statusbar collapse"); console.log("ok   notification shows");
   // updates
