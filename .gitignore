@@ -1,2 +1,3 @@
 node_modules/
 *.sa.json
+*firebase-adminsdk*.json
