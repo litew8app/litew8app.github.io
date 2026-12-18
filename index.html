@@ -566,7 +566,8 @@ const CARDIO_LIB=[["run","Running"],["walk","Walking"],["treadmill","Treadmill"]
 LIB.push(...CARDIO_LIB);
 /* Custom exercises that now have a built-in version. On startup (and after an import) any custom exercise
    whose name matches is merged into the built-in one: its workouts, routines and settings move over. */
-const LIB_ALIASES={wgrow:["wide grip row","wide grip rows","wide-grip row","wide-grip rows","wide grip cable row","wide grip seated row","wide grip barbell row"],
+const LIB_ALIASES={csdbrow:["dumbbell incline row","dumbbell incline rows","incline dumbbell row","incline dumbbell rows","incline db row","db incline row","incline bench row","incline bench dumbbell row","chest supported dumbbell row","chest supported db row","chest-supported dumbbell row"],
+  wgrow:["wide grip row","wide grip rows","wide-grip row","wide-grip rows","wide grip cable row","wide grip seated row","wide grip barbell row"],
   lbfacepull:["leaned back face pull","leaned back face pulls","leaned-back face pull","leaned-back face pulls","lean back face pull","lean back face pulls","lean-back face pull","leaning face pull"],
   zpress:["z press","z presses","z-press","z-presses","barbell z press","dumbbell z press","db z press"],
   cableabduct:["standing cable hip abduction","standing cable hip abductions","cable hip abduction","cable hip abductions","cable abduction","cable abductions","standing cable abduction"],
@@ -1770,7 +1771,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.10";
+const APP_VERSION="2026-12-17.11";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}

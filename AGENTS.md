@@ -246,7 +246,7 @@ Everything except the social features works offline and without an account.
   upper back; the face pull's traps work is mid/lower, which is `upper_back` here, so `traps` is only secondary), `zpress` Z Press (front delts;
   side delts, triceps, traps, abs), `cableabduct` Standing Cable Hip Abduction (glutes = glute medius), `copenhagen` Copenhagen Plank (ADDUCTORS
   main, obliques + abs secondary; the submitter had abs main, but Serner 2014 BJSM measured it as an adductor exercise; timed, style t 15–45 s).
-  "Dumbbell Incline Row" was approved as Add but is the same exercise as `csdbrow`; held for Shane's call (merge as alias vs. separate).
+  "Dumbbell Incline Row" was approved as Add but is the same exercise as `csdbrow`; Shane agreed to merge it, so it is a `csdbrow` alias.
   `MOVES` got an ["abduct"] group so the cable and machine abduction swap for each other.
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
