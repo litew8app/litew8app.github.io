@@ -556,7 +556,7 @@ L("deadbug","Dead Bug",["abs"],["obliques"]),
 L("woodchop","Cable Woodchopper",["obliques"],["abs"]),
 L("pallof","Pallof Press",["obliques"],["abs"]),
 L("wgrow","Wide-Grip Row",["upper_back","rear_delts"],["lats","biceps"]),
-L("lbfacepull","Leaned-Back Face Pull",["rear_delts","upper_back"],["traps"]),
+L("lbfacepull","Leaned-Back Seated Face Pull",["rear_delts","upper_back"],["traps"]),
 L("zpress","Z Press",["front_delts"],["side_delts","triceps","traps","abs"]),
 L("cableabduct","Standing Cable Hip Abduction",["glutes"],[]),
 L("copenhagen","Copenhagen Plank",["adductors"],["obliques","abs"])
@@ -568,7 +568,7 @@ LIB.push(...CARDIO_LIB);
    whose name matches is merged into the built-in one: its workouts, routines and settings move over. */
 const LIB_ALIASES={csdbrow:["dumbbell incline row","dumbbell incline rows","incline dumbbell row","incline dumbbell rows","incline db row","db incline row","incline bench row","incline bench dumbbell row","chest supported dumbbell row","chest supported db row","chest-supported dumbbell row"],
   wgrow:["wide grip row","wide grip rows","wide-grip row","wide-grip rows","wide grip cable row","wide grip seated row","wide grip barbell row"],
-  lbfacepull:["leaned back face pull","leaned back face pulls","leaned-back face pull","leaned-back face pulls","lean back face pull","lean back face pulls","lean-back face pull","leaning face pull"],
+  lbfacepull:["leaned-back seated face pull","leaned back seated face pull","leaned back seated face pulls","lean back seated face pull","seated leaned back face pull","leaned back face pull","leaned back face pulls","leaned-back face pull","leaned-back face pulls","lean back face pull","lean back face pulls","lean-back face pull","leaning face pull"],
   zpress:["z press","z presses","z-press","z-presses","barbell z press","dumbbell z press","db z press"],
   cableabduct:["standing cable hip abduction","standing cable hip abductions","cable hip abduction","cable hip abductions","cable abduction","cable abductions","standing cable abduction"],
   copenhagen:["copenhagen plank","copenhagen planks","copenhagen side plank","copenhagen adduction","copenhagen adductor plank","copenhagen hold"],
@@ -1771,7 +1771,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.11";
+const APP_VERSION="2026-12-17.12";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}

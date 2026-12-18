@@ -242,7 +242,7 @@ Everything except the social features works offline and without an account.
   The exercise picker shows ONE "Neck" chip (`PICK_CHIPS`; filter value "neck" matches both keys, Shane's call).
   The weekly summary's "Needs attention" list skips both neck keys unless trained the week before (most people never train neck).
 - Exercise review batch 2026-12-17 (Shane approved, Claude researched): `wgrow` Wide-Grip Row (upper back + rear delts main;
-  wide grip = elbows flared = horizontal extension, Stronger by Science rowing article), `lbfacepull` Leaned-Back Face Pull (rear delts +
+  wide grip = elbows flared = horizontal extension, Stronger by Science rowing article), `lbfacepull` Leaned-Back Seated Face Pull (renamed from Leaned-Back Face Pull at Shane's ask; rear delts +
   upper back; the face pull's traps work is mid/lower, which is `upper_back` here, so `traps` is only secondary), `zpress` Z Press (front delts;
   side delts, triceps, traps, abs), `cableabduct` Standing Cable Hip Abduction (glutes = glute medius), `copenhagen` Copenhagen Plank (ADDUCTORS
   main, obliques + abs secondary; the submitter had abs main, but Serner 2014 BJSM measured it as an adductor exercise; timed, style t 15–45 s).
