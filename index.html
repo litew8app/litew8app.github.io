@@ -1771,7 +1771,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-24.1";
+const APP_VERSION="2026-12-24.2";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2197,10 +2197,11 @@ function phoneReportText(){
   if(wins.length)o.push("## Wins",...wins.map(t=>"- "+t));
   if(dist||mins)o.push("## Cardio",`- ${[dist?`${fmtN(dist)} ${DU()}`:"",mins?`${Math.round(mins)} minutes`:""].filter(Boolean).join(" in ")}`);
   /* next targets and stalls, straight from the coach: one line per lift done that week, most-worked first */
-  const cnt={};ws.forEach(w=>(w.items||[]).forEach(it=>{if(!isCardio(it.ex)&&em[it.ex]){const k=(it.sets||[]).filter(s=>s&&s.r>0).length;if(k)cnt[it.ex]=(cnt[it.ex]||0)+k}}));
+  const cnt={},at={};ws.forEach(w=>(w.items||[]).forEach((it,i)=>{if(!isCardio(it.ex)&&em[it.ex]){const k=(it.sets||[]).filter(s=>s&&s.r>0).length;if(k){cnt[it.ex]=(cnt[it.ex]||0)+k;at[it.ex]=[w,i]}}}));
   const next=[],stalls=[],keep=S.edit;
   try{S.edit=null;Object.keys(cnt).sort((p,q)=>cnt[q]-cnt[p]).forEach(e=>{
-    const co=coachFor(e,{date:ymd(new Date()),items:[{ex:e,sets:[]}]},0);if(!co.targets.length)return;
+    /* same place in the workout as last time, so the coach compares like with like */
+    const[lw,li]=at[e],co=coachFor(e,{date:ymd(new Date()),items:lw.items},li);if(!co.targets.length)return;
     if(co.stall)stalls.push(exName(e));
     const g=[];co.targets.forEach(t=>{const w=t.w||0,l=g[g.length-1];if(l&&l.w===w)l.r.push(t.r);else g.push({w,r:[t.r]})});
     const t=g.map(x=>`${isBW(x.w)?"BW":co.c.style==="a"?`${fmtN(x.w)} assist`:`${fmtN(x.w)} ${U()}`} × ${x.r.join(" / ")}${co.c.style==="t"?" seconds":""}`).join(", ");
