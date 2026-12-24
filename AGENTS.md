@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-24
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -313,6 +313,10 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   scheduled Claude task writes `people/<username>/reports/latest.md`, and a job posts it to
   `users/{uid}/report/latest` (admin key; rules block clients from writing it). The app shows it as S.report on
   the Week tab. Turning the switch off deletes the input doc.
+- Weekly report without AI (2026-12-24, on beta, not live yet): `phoneReportText()` in index.html writes a report with the same headings from
+  `weekDocData(-1)`, `coachFor()` and `muscleLoad()`, fully on the phone. `curReport()` picks what the Week tab shows: Claude's report if it covers
+  the last finished week, else the phone's own from Tuesday on (straight away for people who never had one). So reports keep coming if the
+  Claude task, the GitHub jobs or Firebase stop. It can't read the free-text "avoid" goal, so it repeats it under the targets instead.
 - The old "Sync for weekly report" repo connection (Backup screen) is hidden unless already connected (Shane's
   phone). Remove it once Shane's report has come through the new path.
 - Phase 4 (friends) in social.js: Friends sheet = your @username, friend requests (Accept/Decline), Add a friend

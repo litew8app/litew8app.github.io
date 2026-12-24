@@ -1771,7 +1771,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-17.12";
+const APP_VERSION="2026-12-24.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2177,17 +2177,67 @@ function mdToHTML(md){
     else{close();out.push(`<p>${inline(l)}</p>`)}
   });close();return out.join("");
 }
+/* ---------- weekly report without AI ----------
+   Same headings as Claude's report, worked out on the phone from the app's own coach, so everyone still gets a weekly
+   report if Claude's stops coming (or they have no account). Covers the last finished week (Mon-Sun). Never sent anywhere.
+   Claude's report for that week always wins; after one was missed, it waits until Tuesday before stepping in. */
+S.phoneSeen="";
+let phoneRep={k:"",text:""};
+function phoneReportText(){
+  const d=weekDocData(-1),[a,b]=weekRange(-1),em=exMap();
+  const ws=S.workouts.filter(w=>w.date>=a&&w.date<=b).sort((p,q)=>p.date<q.date?-1:p.date>q.date?1:(p.created||0)-(q.created||0));
+  let dist=0,mins=0;ws.forEach(w=>(w.items||[]).forEach(it=>{if(isCardio(it.ex))(it.sets||[]).filter(cardioDone).forEach(s=>{dist+=num(s.d)||0;mins+=parseMin(s.t)||0})}));
+  if(!d.sets&&!dist&&!mins)return"";
+  const n=(x,w)=>`${x} ${w}${x===1?"":"s"}`,recs=d.prs.length+d.reps.length,o=[`<!-- date: ${b} -->`,`# Week of ${fmtShort(a)}`];
+  o.push(`${n(ws.length,"workout")}${d.sets?`, ${n(d.sets,"set")}`:""}${recs?`, ${n(recs,"record")}`:""}.${d.volDelta==null?"":` Total weight moved was ${Math.abs(d.volDelta)<1?"about the same as":`${Math.abs(Math.round(d.volDelta))}% ${d.volDelta>0?"above":"below"}`} the week before.`}`);
+  const names=l=>l.slice(0,8).map(exName).join(", ")+(l.length>8?` and ${l.length-8} more`:""),wins=[];
+  if(d.prs.length)wins.push(`**Best estimated 1-rep max so far:** ${names(d.prs)}`);
+  if(d.reps.length)wins.push(`**Most reps at that weight:** ${names(d.reps)}`);
+  d.gains.filter(([e])=>!d.prs.includes(e)&&!d.reps.includes(e)).forEach(([e,v])=>wins.push(`**${exName(e)}:** up ${v.toFixed(1)}% on the time before`));
+  if(wins.length)o.push("## Wins",...wins.map(t=>"- "+t));
+  if(dist||mins)o.push("## Cardio",`- ${[dist?`${fmtN(dist)} ${DU()}`:"",mins?`${Math.round(mins)} minutes`:""].filter(Boolean).join(" in ")}`);
+  /* next targets and stalls, straight from the coach: one line per lift done that week, most-worked first */
+  const cnt={};ws.forEach(w=>(w.items||[]).forEach(it=>{if(!isCardio(it.ex)&&em[it.ex]){const k=(it.sets||[]).filter(s=>s&&s.r>0).length;if(k)cnt[it.ex]=(cnt[it.ex]||0)+k}}));
+  const next=[],stalls=[],keep=S.edit;
+  try{S.edit=null;Object.keys(cnt).sort((p,q)=>cnt[q]-cnt[p]).forEach(e=>{
+    const co=coachFor(e,{date:ymd(new Date()),items:[{ex:e,sets:[]}]},0);if(!co.targets.length)return;
+    if(co.stall)stalls.push(exName(e));
+    const g=[];co.targets.forEach(t=>{const w=t.w||0,l=g[g.length-1];if(l&&l.w===w)l.r.push(t.r);else g.push({w,r:[t.r]})});
+    const t=g.map(x=>`${isBW(x.w)?"BW":co.c.style==="a"?`${fmtN(x.w)} assist`:`${fmtN(x.w)} ${U()}`} × ${x.r.join(" / ")}${co.c.style==="t"?" seconds":""}`).join(", ");
+    next.push(`**${exName(e)}**: ${t}${co.kind==="up"||co.kind==="load"?(co.c.style==="a"?" (less assist)":" (more weight)"):""}`)})}finally{S.edit=keep}
+  const low=d.ranked.filter(m=>d.L[m]<8&&!m.startsWith("neck")).sort((p,q)=>d.L[p]-d.L[q]),high=d.ranked.filter(m=>d.L[m]>22);
+  const w2=[];if(stalls.length)w2.push(`**No progress in 3 sessions:** ${stalls.slice(0,6).join(", ")}. Try a lighter week (about 10% less), or swap the variation.`);
+  if(d.sets&&d.gaps.length)w2.push(`**Not trained:** ${d.gaps.map(m=>MUSCLES[m]).join(", ")}`);
+  if(d.sets&&low.length)w2.push(`**Under 8 sets:** ${low.map(m=>`${MUSCLES[m]} ${fmtN(d.L[m])}`).join(", ")}`);
+  if(high.length)w2.push(`**Over 22 sets:** ${high.map(m=>`${MUSCLES[m]} ${fmtN(d.L[m])}`).join(", ")}`);
+  if(w2.length)o.push("## Watch list",...w2.map(t=>"- "+t));
+  if(d.ranked.length){const f=((goalsData()||{}).focus||[]),ord=[...d.ranked].sort((p,q)=>f.includes(q)-f.includes(p));
+    o.push("## Sets per muscle","- "+ord.map(m=>`${MUSCLES[m]} ${fmtN(d.L[m])}`).join(", "))}
+  if(next.length){o.push("## Next time",...next.slice(0,10).map((t,i)=>`${i+1}. ${t}`));
+    const av=(goalsData()||{}).avoid;if(av)o.push(`Your goals say to avoid: ${av}. That comes first if a target above goes against it.`)}
+  o.push("*Worked out on your phone from your own numbers, without AI.*");
+  return o.join("\n");
+}
+function curReport(){
+  const sun=weekRange(-1)[1],r=S.report;
+  if(r&&(r.date>=sun||ymd(new Date())<ymd(addDays(pdate(sun),2))))return r;
+  const k=sun+U()+S.workouts.length+":"+S.workouts.reduce((h,w)=>w.date>=addDaysYmd(sun,-7)?(h*31+JSON.stringify(w.items||[]).length)|0:h,7)+JSON.stringify(goalsData()||"");
+  if(phoneRep.k!==k){let t="";try{t=phoneReportText()}catch(e){}phoneRep={k,text:t}}
+  return phoneRep.text?{text:phoneRep.text,date:sun,seen:S.phoneSeen===sun,phone:true}:r;
+}
+function addDaysYmd(s,n){return ymd(addDays(pdate(s),n))}
 function reportCardHTML(){
-  const r=S.report;if(!r)return"";
+  const r=curReport();if(!r)return"";
   const first=(r.text.replace(/^<!--[\s\S]*?-->\s*/,"").split(/\n/).find(l=>l.trim()&&!/^#/.test(l))||"").replace(/[*#>-]/g,"").trim();
   return `<button class="card stack report-card" data-act="openreport" style="text-align:left;gap:6px">
-    <div class="row between"><span class="eyebrow">Weekly report from Claude${r.seen?"":` <span class="chip on" style="font-size:10px;padding:1px 6px;margin-left:4px">NEW</span>`}</span><span class="muted num" style="font-size:12px">${fmtShort(r.date)}</span></div>
+    <div class="row between"><span class="eyebrow">${r.phone?"Weekly report":"Weekly report from Claude"}${r.seen?"":` <span class="chip on" style="font-size:10px;padding:1px 6px;margin-left:4px">NEW</span>`}</span><span class="muted num" style="font-size:12px">${fmtShort(r.date)}</span></div>
     <div style="font-size:14px">${esc(first.slice(0,160))}${first.length>160?"…":""}</div>
     <span class="txt" style="padding:0">Read report →</span></button>`;
 }
 function sheetReport(){
-  return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closereport">Done</button><h2>Weekly report</h2><span class="muted num" style="font-size:12px;min-width:48px;text-align:right">${fmtShort(S.report.date)}</span></header>
-  <div class="sh-b"><div class="inner report">${mdToHTML(S.report.text)}${goalsData()?"":`<button class="btn quiet" data-act="goalsopen">Set your goals for better reports</button>`}</div></div></div>`;
+  const r=curReport();if(!r)return"";
+  return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closereport">Done</button><h2>Weekly report</h2><span class="muted num" style="font-size:12px;min-width:48px;text-align:right">${fmtShort(r.date)}</span></header>
+  <div class="sh-b"><div class="inner report">${mdToHTML(r.text)}${goalsData()?"":`<button class="btn quiet" data-act="goalsopen">Set your goals for better reports</button>`}</div></div></div>`;
 }
 
 /* ---------- render ---------- */
@@ -2280,7 +2330,7 @@ document.addEventListener("click",async ev=>{
     case"syncsave":t.disabled=true;t.textContent="Connecting…";await saveSyncSettings();if(t.isConnected){t.disabled=false;t.textContent="Connect"}break;
     case"syncnow":await syncNow(true);break;
     case"syncoff":await removeSync();break;
-    case"openreport":S.report.seen=true;Local.put("meta","report",S.report);S.edit={kind:"report"};renderSheet();break;
+    case"openreport":{const r=curReport();if(!r)break;if(r.phone){S.phoneSeen=r.date;Local.put("meta","phoneSeen",r.date)}else{S.report.seen=true;Local.put("meta","report",S.report)}}S.edit={kind:"report"};renderSheet();break;
     case"postnp":{const id=S.edit.id;delete S.edit.w.np;S.edit.dirty=true;await flush();rerenderSheetKeepScroll();toast("Posted to your feed");break}
     case"closereport":S.edit=null;renderSheet();renderView();break;
     case"wkdoc":openWeekDoc(S.weekOff);break;
@@ -2416,7 +2466,7 @@ render();
   S.pref=Local.profile;
   S.wcol=S.pref.collection("workouts");S.scol=S.pref.collection("stats");S.phcol=S.pref.collection("photos");
   try{S.lastExport=await Local.get("meta","lastExport")}catch(e){}
-  try{S.sync=await Local.get("meta","sync")||null;S.report=await Local.get("meta","report")||null}catch(e){}
+  try{S.sync=await Local.get("meta","sync")||null;S.report=await Local.get("meta","report")||null;S.phoneSeen=await Local.get("meta","phoneSeen")||""}catch(e){}
   if(S.sync)setTimeout(()=>syncNow(false),3000);
   window.addEventListener("online",()=>queueSync(1000));
   /* S.loaded: profile, workouts and stats have all really been read. Cloud backup waits for it; status "ok" alone can
