@@ -248,7 +248,7 @@ Everything except the social features works offline and without an account.
   main, obliques + abs secondary; the submitter had abs main, but Serner 2014 BJSM measured it as an adductor exercise; timed, style t 15–45 s).
   "Dumbbell Incline Row" was approved as Add but is the same exercise as `csdbrow`; Shane agreed to merge it, so it is a `csdbrow` alias.
   `MOVES` got an ["abduct"] group so the cable and machine abduction swap for each other.
-- Kelso Shrug (2026-12-28, Shane's ask): `kelso`, upper back + traps both main, forearms secondary. Shoulder-blade retraction (mid traps +
+- Kelso Shrug (2026-12-28, Shane's ask): `kelso`, upper back + traps both main, no secondary (Shane: less forearm work than regular shrugs, so none counted). Shoulder-blade retraction (mid traps +
   rhomboids = `upper_back` here). First added with traps secondary; Shane's call the same day: they hit the upper traps almost as hard as
   regular shrugs, so traps count fully. 10–20 reps, style r. No photo.
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary

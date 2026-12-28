@@ -560,7 +560,7 @@ L("lbfacepull","Leaned-Back Seated Face Pull",["rear_delts","upper_back"],["trap
 L("zpress","Z Press",["front_delts"],["side_delts","triceps","traps","abs"]),
 L("cableabduct","Standing Cable Hip Abduction",["glutes"],[]),
 L("copenhagen","Copenhagen Plank",["adductors"],["obliques","abs"]),
-L("kelso","Kelso Shrug",["upper_back","traps"],["forearms"])
+L("kelso","Kelso Shrug",["upper_back","traps"],[])
 ];
 /* cardio: logged as distance + time instead of weight × reps. No muscles, so they never touch the muscle map or the coach. */
 const CARDIO_LIB=[["run","Running"],["walk","Walking"],["treadmill","Treadmill"],["bike","Cycling"],["sbike","Stationary Bike"],["rower","Rowing Machine"],["ellip","Elliptical"],["stairs","Stair Climber"],["swim","Swimming"],["hike","Hiking"],["rope","Jump Rope"],["other","Other Cardio"]].map(([id,name])=>({id:"cd_"+id,name,p:[],s:[],cardio:true}));
@@ -1773,7 +1773,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-28.2";
+const APP_VERSION="2026-12-28.3";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
