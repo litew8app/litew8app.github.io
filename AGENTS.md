@@ -49,7 +49,7 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 Six bottom tabs: Week, Log, Feed, Routines, Stats, Photos. Friends, the notifications bell and Settings are icons in the top bar.
 Everything except the social features works offline and without an account.
 - **Logging:** sets of weight × reps, bodyweight sets, assisted and timed exercises, cardio (distance + time), machine swap
-  mid-workout. 172 built-in lifts plus 12 cardio types, and custom exercises.
+  mid-workout. 173 built-in lifts plus 12 cardio types, and custom exercises.
 - **Coach:** a target for each exercise from its own rep range and progression style, PR / REP marks, stall check.
 - **Routines:** saved routines, shareable routine image, import from a friend, Hevy / Strong CSV import of past workouts.
 - **Week:** muscle map (male or female figure) colored by effective sets, weekly summary image, past summaries and
@@ -124,7 +124,7 @@ Everything except the social features works offline and without an account.
   To promote one of Shane's custom exercises into `LIB`, add the entry plus its name(s) to `LIB_ALIASES`;
   `mergeCustomIntoLib()` moves his matching custom exercise (workouts, routines, settings) over on next app start
   and on import, so history stays attached and nothing double counts.
-  The library has 172 lifts (heavy on machines/cables, lats and legs) plus 12 cardio types. Picker search uses `exMatch()`:
+  The library has 173 lifts (heavy on machines/cables, lats and legs) plus 12 cardio types. Picker search uses `exMatch()`:
   every word must match and gym shorthand works (`EX_SYN`: db, bb, hs, rdl, ohp, lpd…).
   Bodyweight lifts (no weight) are tracked by reps: the coach's stall check uses total reps for them.
 - Machine swap (⇄ on an exercise): `swapCandidates()` ranks stand-ins by shared main muscles, same movement
@@ -248,13 +248,15 @@ Everything except the social features works offline and without an account.
   main, obliques + abs secondary; the submitter had abs main, but Serner 2014 BJSM measured it as an adductor exercise; timed, style t 15–45 s).
   "Dumbbell Incline Row" was approved as Add but is the same exercise as `csdbrow`; Shane agreed to merge it, so it is a `csdbrow` alias.
   `MOVES` got an ["abduct"] group so the cable and machine abduction swap for each other.
+- Kelso Shrug (2026-12-28, Shane's ask): `kelso`, upper back main, traps + forearms secondary. It is shoulder-blade retraction (mid traps +
+  rhomboids = `upper_back` here), not an upward shrug, so it is NOT traps-main like the other shrugs. 10–20 reps, style r. No photo.
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
-  151 of the 172 lifts have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~11 MB total. (There are 170
+  151 of the 173 lifts have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~11 MB total. (There are 170
   photo folders; 19 use ids that aren't in LIB, so they never show.)
   `exPhotoHTML(id)` renders a tap-to-flip photo in the detail/history sheet. `sw.js` caches them in `EX_CACHE` (cache-first,
-  download-once, separate from app updates). 21 lifts have no photo: Captain's Chair, the Hammer
+  download-once, separate from app updates). 22 lifts have no photo: Captain's Chair, the Hammer
   Strength machines, Low-to-High Cable Fly, Nordic, Pendlay Row, Pendulum Squat, Side Plank, Chest-Supported DB Row, the 5 neck exercises,
   and the 5 added 2026-12-17 (free-exercise-db's `hipabduct` photo is the seated machine, so it was NOT used for the cable version).
 
