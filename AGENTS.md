@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-29
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -60,15 +60,17 @@ Everything except the social features works offline and without an account.
   GIFs, challenges, notifications bell, phone push notifications, cloud backup, personal goals for the AI report.
 - **Backup:** export / import of one JSON file, progress photos optional. Cloud backup never includes progress photos.
 
-### Current stage: web app first
+### Current stage: web app plus an Android app
 - The repo is public and served by GitHub Pages (built by `.github/workflows/pages.yml`) at
   https://litew8app.github.io/ — every push updates it within a minute or two. (Until 2026-12-04 it was
   shanedwyer312.github.io/workout-log/; GitHub does not redirect Pages after a repo transfer, and phone data is tied
   to the address, so users moved over with Export → Import / cloud backup.)
-- Shane uses it on his Android phone via Chrome → "Add to Home screen". iPhone friends add it from Safari.
-- No native version of LITEW8 exists yet, Android or iOS. `main` and `beta` have no Capacitor project, `package.json` or build step. A throwaway
-  Android test app ("LITEW8 Test") is on the `android-test` branch; see "Android test app" under Open questions.
-- Live version: 2026-12-17.9. As of 2026-12-17 `beta` is 5 commits behind `main` (the Apple Music look), with nothing of its own.
+- iPhone friends use the web version, added to the Home Screen from Safari. Android users can use the web version or the Android app.
+- The Android app (`native/`) was built and released 2026-12-17; Shane has it on his own phone. It downloads new web code by itself, so a push to
+  `main` reaches both versions. See "Android app". There is no iOS app.
+- Live version: 2026-12-28.5 (`APP_VERSION` in `index.html` is always the real answer).
+- `beta` (as of 2026-12-29) has two commits `main` doesn't: the weekly report that works without AI (2026-12-24.1 and .2, described in beta's
+  AGENTS.md). Not live yet. It is also 6 commits behind `main`, so merge `main` into `beta` before more work there.
 
 ## How it's built
 - Files: `index.html` (the app), `social.js` (social features, see Social), `sw.js` (offline copy; bump `CACHE` name when adding files to it),
@@ -460,8 +462,8 @@ one to the feed, showing real numbers and names). All nine phases are built and 
   `usernames/` so each is taken once. Profiles (name, username) are readable by any member.
 
 ## Decisions & why
-- **Web app first, native app later.** No build step: every push reaches everyone's phone in a minute or two. Shane has stayed on the web
-  app because he pushes updates often (confirmed 2026-12-17). Data moves over later with Export → Import or cloud backup.
+- **Web code first, Android app as a shell around it.** No build step for everyday changes: every push reaches the web version in a minute or two and
+  the Android app the next time it opens. (Android app built 2026-12-17; until then Shane stayed on the web app because he pushes updates often.) Data moves over with cloud backup or Export → Import.
 - **Name LITEW8; internal names stay "setrep"; Android app ID and web address permanent.** See "Name vs. app ID" above.
 - **Free tiers only.** Shane doesn't want to pay for anything to run the app. That's why push goes through a GitHub job and profile photos sit in Firestore.
 - **Purple accent kept in the Apple Music look**, not Apple's red: red collides with the muscle-map heat colors. — 2026-12-15
@@ -487,13 +489,12 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 
 ## Open questions / next up
 - **Full iOS app** — being looked into since 2026-12-17. Nothing decided. See "iOS app" below.
-- **Strava** (raised 2026-12-17, undecided): the goal is that runs tracked in Strava get pulled in when LITEW8 opens and become a workout
-  post. Not in LITEW8 yet. The Android test app below is checking whether Strava runs arrive through Health Connect (time + distance).
-- **Update prompt on opening** for a native version, so frequent updates still reach people (asked 2026-12-17).
+- **Strava**: built into the Android app through Health Connect (see "Android app"). Open: confirm it with a real Strava run. The web version and iPhones have no Strava import.
+- **Weekly report without AI**: on `beta`, waiting to go live (see "Current stage").
+- **Full backup of Firebase** (accounts and every document): the save and restore tools are on the `cloud-backup` branch of workout-data, tested only against a
+  pretend Firebase and not switched on. Until then nothing holds a full copy of the shared data.
 - Progress-photo ghost overlay (planned after auto line-up).
-- Faster push: the GitHub job is set to every 5 min but GitHub runs it far less often: gaps of about 1–2 hours on 2026-12-09/10, and about
-  4–20 hours from 2026-12-11 to 12-17 (from the Actions run history). So phone notifications can arrive most of a day late. Instant would need Cloud Functions on Firebase's Blaze plan
-  (card on file; free allowance would likely cover it). Shane chose the free GitHub version for now.
+- Notifications: instant ones go through Cloudflare (see "Instant notifications"). The GitHub timer is only the backup and can run hours late.
 
 ### iOS app (exploring, started 2026-12-17)
 Nothing is built or chosen. This section is facts, limits and open questions, so anyone can form their own view.
@@ -572,34 +573,18 @@ Browser push for iPhone/web, Firebase Cloud Messaging for the Android app (`push
 `tools/send-push.mjs` (GitHub timer) stays as the backup; both claim `last` before sending so nothing is sent twice.
 The Android app's public Firebase ids (from google-services.json) are in `ANDROID` in social.js; there's no beta one. Test for turning them on and off: `python3 tests/native/push.py`.
 
-### Android test app (started 2026-12-17, branch `android-test` only)
+### Android test app (started 2026-12-17, branch `android-test` only; overtaken by the real Android app the same day)
 - Throwaway app "LITEW8 Test", folder `android-test/`, app ID `com.shanedwyer.litew8test`, its own data. Not LITEW8. Its README.md has the details.
-- It answers two questions before the real Android app is built: do Strava runs reach us through Health Connect, and can an app update itself
+- It was made to answer two questions: do Strava runs reach us through Health Connect, and can an app update itself
   from a push and recover if an update is broken?
 - `.github/workflows/android-test.yml` builds the APK, tries it on an emulator and puts it on the Releases page as a pre-release. Page changes
   (`www/`) reach installed test apps without a new APK. Each APK has a throwaway signing key, so uninstall the old one first.
 - Results: none recorded yet.
 
-### The plan (Android app, later)
-- The goal is a standalone app installed on his phone, ideally as a downloadable APK. The real app isn't started.
-- An AI agent should be able to keep making updates easily, the same way the setlist app works:
-  the agent edits this repo and pushes, and the phone picks up the new version.
-- No build tools on Shane's PC (for example, GitHub Actions builds the APK on each push). Explain choices plainly.
-- Capacitor app shell around the web app.
-- GitHub Actions builds the APK on every push and publishes it on the repo's Releases page, where Shane installs it.
-- One permanent signing key, so each update installs over the old version without losing data.
-  The repo is public, so the key must live only in GitHub Actions secrets, never in the repo.
-- All data stored on the phone (IndexedDB), photos included, with Export / Import backup buttons.
-- Fully offline.
-
-- **Built 2026-12-17**, see "Android app" below. The older points here are the original goals.
-- When converting: the backup export currently downloads through the browser; inside the Android app it will
-  need Capacitor's Filesystem/Share plugins instead. Shane moves his data over with Export → Import.
-
 ## History
 - 2026-11-24 started as Iron Log, then SetRep. 2026-12-03 accounts, backup, friends, feed and challenges went live. 2026-12-04 renamed LITEW8 and
   moved to the litew8app organization. 2026-12-08 bell and phone push. 2026-12-10 profile photos, researched coach defaults, neck. 2026-12-13 My goals.
-  2026-12-15 Apple Music look.
+  2026-12-15 Apple Music look. 2026-12-17 Android app, instant notifications, two-way sync, Workout done cards in the feed. 2026-12-28 hold to move exercises.
 
 `index.html` started as a Claude artifact that saved through Claude's artifact runtime. That was replaced with
 on-device storage (IndexedDB) plus Export/Import, and it now works fully offline.
