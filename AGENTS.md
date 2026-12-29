@@ -268,7 +268,8 @@ Everything except the social features works offline and without an account.
 ## Live vs. beta (added 2026-12-03)
 - `.github/workflows/pages.yml` publishes the site: `main` → site root, `beta` branch → `/beta/`.
   (Repo Settings → Pages → Source must be "GitHub Actions". On 2026-12-28 GitHub was also publishing the raw repo on every push; when
-  that finished last, `app-files.json` and `/beta/` vanished and Android apps stopped seeing updates. The deploy job now waits and goes last.)
+  that finished last, `app-files.json` and `/beta/` vanished and Android apps stopped seeing updates. The deploy job now waits and goes last,
+  and Shane switched Source to "GitHub Actions" on 2026-12-29. Don't switch it back.)
 - The app picks its channel from the URL (`CHANNEL` near the top of the script in `index.html`). Every page on
   litew8app.github.io shares the same phone storage, so beta uses its own IndexedDB name (`setrep-beta`),
   its own localStorage prefix, its own service-worker caches (`setrep-beta-*`) and its own Firebase project.
