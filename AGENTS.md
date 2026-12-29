@@ -130,6 +130,10 @@ Everything except the social features works offline and without an account.
 - Machine swap (⇄ on an exercise): `swapCandidates()` ranks stand-ins by shared main muscles, same movement
   (`MOVES` word groups: press/row/curl…), and whether Shane has logged it (`lastDone()`). Sets already finished
   stay on the original exercise and the rest move to the new one, so each machine's history stays accurate.
+- Hold to move (2026-12-28, Shane's ask; replaced the ↑ buttons): press and hold an exercise (~0.4 s) in the workout or routine editor and
+  drag it. "hold to move" block in `index.html` (`mvStart/mvLift/mvTick/mvEnd`): cards shrink to their titles while held, the list scrolls
+  near the edges, nothing is redrawn until the drop. Holding a number box or a button doesn't start it. A one-line hint shows until the
+  first move (localStorage `<prefix>mvseen`). Test: `python3 tests/reorder.py`.
 - Update routine from a workout (2026-12-17, Shane's ask): the "Workout done" screen has a Routine card (`routineCardHTML()`). A workout
   started from a routine remembers it as `rid` (kept by `cleanW()`); older ones match a routine by name. `routineFromWorkout()` turns
   today into routine items (exercise + number of set rows, in order); a swap made after some sets were done (new item has `sw` = old
