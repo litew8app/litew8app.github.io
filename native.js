@@ -111,7 +111,7 @@
 
   /* ---------- updates ---------- */
   async function checkUpdates(say) {
-    let r = {}; try { r = await Updates.check(); n.waiting = r.waiting || ""; } catch (e) { if (say) toast("Couldn't check. Try again in a few minutes."); }
+    let r = {}, failed = false; try { r = await Updates.check(); n.waiting = r.waiting || ""; } catch (e) { failed = true; }
     try { // a newer build of the app itself
       if (r.shell || say || Date.now() - get("apkcheck", 0) > 12 * 36e5) {
         const rel = await (await fetch("https://api.github.com/repos/litew8app/litew8app.github.io/releases/latest", { cache: "no-store" })).json();
@@ -120,7 +120,7 @@
         if (n.newBuild && !say && get("apkasked", 0) !== no) { set("apkasked", no); askUpdate(); }
       }
     } catch (e) {}
-    if (say) toast(n.newBuild || n.waiting ? "Update ready" : "You have the latest version");
+    if (say) toast(n.newBuild || n.waiting ? "Update ready" : failed ? "Couldn't check. Try again in a few minutes." : "You have the latest version");
     redraw();
   }
   async function install() {
