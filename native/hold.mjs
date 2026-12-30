@@ -14,7 +14,7 @@ async function js(expr, ms = 20000) {
 }
 let bad = 0;
 try {
-  adb("wait-for-device"); await sleep(5000); adb("install", "-r", "check.apk"); sh(`am start -W -n ${P}/.MainActivity`);
+  adb("wait-for-device"); await sleep(5000); sh("wm size 1080x2340"); sh("wm density 420"); await sleep(3000); adb("install", "-r", "check.apk"); sh(`am start -W -n ${P}/.MainActivity`);
   for (let i = 0; i < 60; i++) { try { if (await js("typeof S!=='undefined'&&S.loaded&&!!window.Native&&Native._n.build>0")) break; } catch (e) {} await sleep(1000); }
   await sleep(4000); sh("input keyevent 4"); await sleep(1500); sh(`am start -n ${P}/.MainActivity`); await sleep(1500);
   console.log(await js("navigator.userAgent+' dpr '+devicePixelRatio+' '+innerWidth+'x'+innerHeight+' '+APP_VERSION"));
