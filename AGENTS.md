@@ -135,7 +135,9 @@ Everything except the social features works offline and without an account.
 - Hold to move (2026-12-28, Shane's ask; replaced the ↑ buttons): press and hold an exercise (~0.4 s) in the workout or routine editor and
   drag it. "hold to move" block in `index.html` (`mvStart/mvLift/mvTick/mvEnd`): cards shrink to their titles while held, the list scrolls
   near the edges, nothing is redrawn until the drop. Holding a number box or a button doesn't start it. A one-line hint shows until the
-  first move (localStorage `<prefix>mvseen`). Test: `python3 tests/reorder.py`.
+  first move (localStorage `<prefix>mvseen`). Tests: `python3 tests/reorder.py` (quick, but
+  desktop Chrome has no Android long-press, so it can't catch the 2026-12-29 snap-back bug) and `tests/native/hold.mjs`, real holds in the
+  Android app: push the change to the `hold-test` branch and `hold-test.yml` runs it. Run that one after touching this code.
 - Update routine from a workout (2026-12-17, Shane's ask): the "Workout done" screen has a Routine card (`routineCardHTML()`). A workout
   started from a routine remembers it as `rid` (kept by `cleanW()`); older ones match a routine by name. `routineFromWorkout()` turns
   today into routine items (exercise + number of set rows, in order); a swap made after some sets were done (new item has `sw` = old

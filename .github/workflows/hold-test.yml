@@ -23,7 +23,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 22
         env:
-          VARIANTS: '{"as shipped":"","touchable":".mving .ex[data-mv]{pointer-events:auto!important}","touchable+noselect":".mving .ex[data-mv]{pointer-events:auto!important}.sh-b,.sh-b *:not(input){-webkit-user-select:none!important;user-select:none!important}"}'
+          VARIANTS: '{"run 1":"","run 2":"","run 3":"","run 4":""}'
+          STRICT: "1"
         with:
           api-level: 35
           target: google_apis
@@ -31,7 +32,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 8.8.8.8
           working-directory: native
-          script: node hold.mjs
+          script: node ../tests/native/hold.mjs
           disk-size: 4096M
       - uses: actions/upload-artifact@v4
         if: always()
