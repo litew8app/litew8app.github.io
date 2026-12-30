@@ -195,7 +195,10 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;
 .ex[data-mv]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .ex[data-mv] input{-webkit-user-select:text;user-select:text}
 .mving .ex[data-mv]>:not(.ex-h),.mving .ex[data-mv] .ex-h>.row,.mving .ex[data-mv] .last{display:none!important}
-.mving .ex[data-mv]{transition:transform .16s ease;pointer-events:none}
+.mving .ex[data-mv]{transition:transform .16s ease}
+/* Android's own long-press fires ~0.1 s after the lift. If it finds selectable text under the finger it selects it and cancels the
+   touch, so nothing here may be selectable, and the cards must keep taking touches (never pointer-events:none). */
+.mving,.mving *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
 .mving .ex[data-mv] .ex-h{align-items:center;min-height:40px}
 .mving .ex.mvon{transition:none;position:relative;z-index:5;background:var(--raise)!important;border-radius:14px!important;box-shadow:0 10px 28px rgba(0,0,0,.45),0 0 0 1.5px var(--accent)!important}
 .x{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;padding:4px}
@@ -1782,7 +1785,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-28.5";
+const APP_VERSION="2026-12-29.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2315,6 +2318,7 @@ document.addEventListener("touchmove",e=>{const p=e.touches[0];if(mvMove(p.clien
 document.addEventListener("touchend",e=>{if(mv&&mv.on&&e.cancelable)e.preventDefault();mvEnd(true)},{passive:false});
 document.addEventListener("touchcancel",()=>mvEnd(false));
 document.addEventListener("contextmenu",e=>{if(mv&&!mv.mouse)e.preventDefault()});
+document.addEventListener("selectstart",e=>{if(mv&&mv.on)e.preventDefault()});
 document.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&e.button===0)mvStart(e.target,e.clientX,e.clientY,true)});
 document.addEventListener("pointermove",e=>{if(mv&&mv.mouse)mvMove(e.clientX,e.clientY)});
 document.addEventListener("pointerup",()=>{if(mv&&mv.mouse){if(mv.on)mvClick=Date.now();mvEnd(true)}});
