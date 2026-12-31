@@ -71,7 +71,7 @@ Everything except the social features works offline and without an account.
 - iPhone friends use the web version, added to the Home Screen from Safari. Android users can use the web version or the Android app.
 - The Android app (`native/`) was built and released 2026-12-17; Shane has it on his own phone. It downloads new web code by itself, so a push to
   `main` reaches both versions. See "Android app". There is no iOS app.
-- Live version: 2026-12-31.1 (`APP_VERSION` in `index.html` is always the real answer). Backup tag `v2026-12-30.1` marks the previous known-good release (`73d3447`).
+- Live version: 2026-12-31.1 (`APP_VERSION` in `index.html` is always the real answer). Previous known-good release: commit `73d3447` (2026-12-30.1, not tagged; roll back with `git restore --source=73d3447 .`). Last backup tag: `v2026-12-29.1`.
 - `beta` (as of 2026-12-30) is synced with `main` and still holds the two unpublished commits for the weekly report that works without AI (2026-12-24.1 and .2, described in beta's AGENTS.md); Shane chose to leave that on `beta` for now.
 
 ## How it's built
