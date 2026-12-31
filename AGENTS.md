@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -131,6 +131,12 @@ Everything except the social features works offline and without an account.
   The library has 173 lifts (heavy on machines/cables, lats and legs) plus 12 cardio types. Picker search uses `exMatch()`:
   every word must match and gym shorthand works (`EX_SYN`: db, bb, hs, rdl, ohp, lpd…).
   Bodyweight lifts (no weight) are tracked by reps: the coach's stall check uses total reps for them.
+- Swipe to last time (2026-12-31, Shane's ask): on your OWN workout (feed post, workout sheet from the Log, "Workout done"), swipe right = the card from the
+  last workout like it, again = older, left = back. "swipe to last time" block in `index.html`; a date line (`swpBar()`) does the same by tap.
+  Like it (`eqSame()`) = same routine or same name; else main-muscle sets at least `EQ_MIN` alike (so renamed/unnamed days still match), but two different saved
+  routines never match. Cardio-only = same activity. Old days are a read-only card (`Social.cardFor()`, worked out on the phone, any age, no network), so a
+  swipe can't change old numbers. `S.edit.peek` / `S.fswp` hold what's shown. Friends' posts don't swipe. The card's "vs last time" % still goes by exact name.
+  Any swipeable area needs `data-swp` with a `.swp-in` inside. Feed `paint()` waits while a swipe is under way. Test: `python3 tests/swipe.py`.
 - Machine swap (⇄ on an exercise): `swapCandidates()` ranks stand-ins by shared main muscles, same movement
   (`MOVES` word groups: press/row/curl…), and whether Shane has logged it (`lastDone()`). Sets already finished
   stay on the original exercise and the rest move to the new one, so each machine's history stays accurate.

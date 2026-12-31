@@ -1693,11 +1693,32 @@
       <div class="lwc-foot"><span class="g">▲ ${sm.up} beat</span><span class="m">= ${sm.same} matched</span><span class="w">▼ ${sm.dn} below</span></div>
     </div>`;
   }
+  // What a post shows: the "Workout done" card, or a plain list (cardio only, and posts from before the cards).
+  function postBody(w) {
+    if (w.sum && w.sum.v === 1) return sumPost(w);
+    const unit = (S.profile && S.profile.units) || "lb";
+    const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
+    const prs = (w.items || []).filter(it => it.pr).length;
+    return `<div class="muted" style="font-size:14px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
+        <div class="xp-exs">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
+          <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>`;
+  }
+  // One of this phone's own workouts drawn like a post (any age, no network). Used by "swipe to last time" in index.html.
+  function cardFor(w) {
+    const p = { ...feedShape(w), id: w.id, who: { self: true } };
+    return (p.sum ? "" : `<div style="font-weight:600;margin-bottom:4px">${h(shortDay(w.date))}</div>`) + postBody(p); // the plain list has no date of its own
+  }
+  // Your own posts can be swiped to the last workout like it (index.html swpNav()); friends' posts can't.
+  function mineSwipe(w) {
+    const nav = w.who.self && typeof swpNav === "function" ? swpNav(w.id) : null;
+    if (!nav) return postBody(w);
+    const o = nav.at === nav.home ? null : nav.list[nav.at];
+    return `${swpBar(nav, w.id)}<div data-swp="${h(w.id)}"><div class="swp-in">${o ? cardFor(o) : postBody(w)}</div></div>`;
+  }
   function feedBlock() {
     const share = shareOn() ? "" : `<div class="notice" style="font-size:13px">Your workouts aren't being shared. <button class="txt" data-s="opensettings">Turn on sharing</button> so friends can see them.</div>`;
     if (!(st.friends || []).length && !shareOn()) return `${share}<div class="card stack" style="gap:10px"><div class="muted" style="font-size:14px">Add friends and their workouts show up here.</div><button class="btn quiet" data-s="open">Add friends</button></div>`;
     if (st.feed == null) return `${share}<div class="card muted">Loading…</div>`;
-    const unit = (S.profile && S.profile.units) || "lb";
     const cards = st.feed.map(w => {
       if (w.kind === "ch") {
         const c = w.c, r = c.result || {};
@@ -1714,16 +1735,12 @@
       const extra = Object.keys(tally).filter(e => !EMOJI.includes(e)).sort((a, b) => tally[b] - tally[a]);
       const counts = [...EMOJI, ...extra].map(e => [e, tally[e] || 0]);
       const who = (w.reacts || []).map(r => r.name).filter(Boolean);
-      const sets = (w.items || []).reduce((a, it) => a + (it.cardio ? 0 : it.sets.length), 0);
-      const prs = (w.items || []).filter(it => it.pr).length;
-      const wide = !!(w.sum && w.sum.v === 1);
+      const wide = !!(w.sum && w.sum.v === 1) || (w.who.self && typeof S.fswp === "object" && !!S.fswp[w.id]);
       return `<div class="card soc-post xp${wide ? " xw" : ""}" data-post="${h(w.who.uid + "/" + w.id)}">
         <button class="soc-name xp-av" data-s="prof" data-u="${h(w.who.uid)}" aria-label="${h(w.who.name || "")}">${avatar(w.who.uid, w.who.name, 40)}</button>
         <div class="xp-h"><button class="soc-name" data-s="prof" data-u="${h(w.who.uid)}"><b>${h(w.who.self ? "You" : w.who.name)}</b></button><span class="muted xp-t">@${h(w.who.username)} · ${h(relDay(w.date))}</span></div>
         <div class="xp-b">
-        ${wide ? sumPost(w) : `<div class="muted" style="font-size:14px">${w.name ? h(w.name) + " · " : ""}${w.items.length} exercise${w.items.length === 1 ? "" : "s"}${sets ? ` · ${sets} sets` : ""}${prs ? ` · <span class="chip pr">${prs} PR${prs === 1 ? "" : "s"}</span>` : ""}</div>
-        <div class="xp-exs">${(w.items || []).map(it => `<div class="soc-ex"><div><b>${h(it.name)}</b>${it.pr ? ` <span class="chip pr">PR</span>` : ""}</div>
-          <div class="num muted" style="font-size:13px">${it.cardio ? it.sets.map(x => cardioFmt(x, it.du)).join(", ") : it.sets.map(x => wFmt(x, w.units || unit)).join(" · ")}</div>${w.who.self || it.cardio ? "" : myLine(it.ex)}</div>`).join("")}</div>`}
+        ${mineSwipe(w)}
         <div class="row xp-acts">${counts.map(([e, c]) => `<button class="soc-react${mine && mine.emoji === e ? " on" : ""}" data-s="react" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" data-e="${h(e)}" ${w.who.self ? "disabled" : ""}>${h(e)}${c ? ` <span class="num">${c}</span>` : ""}</button>`).join("")}${w.who.self ? "" : `<button class="soc-react more" data-s="reactpick" data-o="${h(w.who.uid)}" data-w="${h(w.id)}" aria-label="More reactions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="13" r="8"/><path d="M8 15.5c1.6 1.6 4.4 1.6 6 0M8.5 11h.01M13.5 11h.01M19 2v6M16 5h6"/></svg></button>`}
           ${who.length ? `<span class="muted" style="font-size:12px">${h(who.slice(0, 3).join(", "))}${who.length > 3 ? " +" + (who.length - 3) : ""}</span>` : ""}
           ${w.who.self ? "" : `<button class="txt xp-copy" data-s="copyr" data-o="${h(w.who.uid)}" data-w="${h(w.id)}">Copy as routine</button>`}</div>
@@ -1956,6 +1973,7 @@
   }
 
   function paint() {
+    if (typeof swp !== "undefined" && swp && swp.on) { clearTimeout(paint._t); paint._t = setTimeout(paint, 250); return; } // a card is under someone's finger: a redraw would drop it
     try { pushBanner(); } catch (e) {}
     if (typeof S !== "undefined" && S && S.tab === "feed" && S.status === "ok" && typeof renderView === "function") {
       const y = window.scrollY, keepF = {};
@@ -2481,5 +2499,5 @@
   if (config && usedBefore) setTimeout(() => { if (!st.watching) start(); }, (typeof S !== "undefined" && S.tab === "feed") ? 0 : 1500);
 
   window.Social = { settingsHTML, syncing: backupOn, sharing: shareOn, androidPush: ANDROID,
-    open: () => { const b = document.querySelector('header.top [data-s="open"]'); if (b) b.click(); }, repaint: () => { if (st.user && st.profile) paint(); }, resubscribe: () => { if (st.user && st.profile && pushState() === "on") pushSubscribe(true).catch(() => {}); }, openNotes: () => { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, _state: st };
+    open: () => { const b = document.querySelector('header.top [data-s="open"]'); if (b) b.click(); }, repaint: () => { if (st.user && st.profile) paint(); }, resubscribe: () => { if (st.user && st.profile && pushState() === "on") pushSubscribe(true).catch(() => {}); }, openNotes: () => { if (st.user && st.profile) openNotes(); else st.wantNotes = true; }, onSettings: () => { if (st.user && st.profile && isOwner()) loadReview().catch(() => {}); }, feedDot, channel, version: FB_VER, configured: !!config, ready, feedView, cardFor, _state: st };
 })();
