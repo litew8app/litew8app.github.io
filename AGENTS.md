@@ -3,7 +3,7 @@
 Shared instructions for any AI agent working in this repo (Claude, Gemini/Antigravity, etc.).
 CLAUDE.md only points here. This file is the single source of truth for the project.
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Overview
 This repo (litew8app/litew8app.github.io, in the free GitHub organization litew8app; moved 2026-12-04 from
@@ -36,6 +36,9 @@ Shane's training goals live in the private repo Shanedwyer312/workout-data (`goa
 - **Beta first.** Make changes on the `beta` branch (served at https://litew8app.github.io/beta/),
   test there, then merge `beta` into `main` to go live. Small safe fixes can go straight to `main`.
   Keep `beta` up to date with `main` (merge main into beta) so the two don't drift.
+- **Version backups & rollbacks.** Before large changes, tag the known-good `main` commit (e.g. `v2026-12-29.1`).
+  If `main` ever needs to be rolled back to a tag, restore its files as a **new commit** (`git restore --source=<tag> . && git commit`)
+  rather than force-pushing an older commit: Android's `Updates.kt` ignores manifests whose commit timestamp `t` is not newer than what's already installed.
 - Keep explanations plain.
 - Push changes straight to this repo. Don't hand over files to copy and paste.
 - Test changes in a real browser before pushing (pushes go live on his phone right away).
@@ -262,8 +265,7 @@ Everything except the social features works offline and without an account.
 - Exercise thumbnails: `exThumb(id)` crops the muscle map (`THUMB_VIEW` picks front/back + crop per main muscle) with primary
   muscle lit red, secondary orange. Used in the picker, swap list, logging card and the History/detail sheet.
 - Exercise demo photos: `EX_PHOTOS` (exercise id → photo count) + files `exercises/<id>/0.jpg`, `1.jpg` (start/end position).
-  151 of the 173 lifts have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~11 MB total. (There are 170
-  photo folders; 19 use ids that aren't in LIB, so they never show.)
+  151 of the 173 lifts have photos, sourced from free-exercise-db (licensed). 500px wide, JPEG quality 80, ~10 MB total (19 unused folders removed 2026-12-30).
   `exPhotoHTML(id)` renders a tap-to-flip photo in the detail/history sheet. `sw.js` caches them in `EX_CACHE` (cache-first,
   download-once, separate from app updates). 22 lifts have no photo: Captain's Chair, the Hammer
   Strength machines, Low-to-High Cable Fly, Nordic, Pendlay Row, Pendulum Squat, Side Plank, Chest-Supported DB Row, the 5 neck exercises,
