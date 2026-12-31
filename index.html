@@ -175,6 +175,8 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sh-h{background:rgba(0,0,0,.85)}}
 .sh-h h2{font-size:20px}
 .sh-b{flex:1;overflow-y:auto;padding-block:16px calc(32px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+[data-swp]{touch-action:pan-y pinch-zoom;overflow-x:hidden}
+.swpbar{display:flex;justify-content:space-between;gap:10px;font-size:14px}.swpbar .txt{padding:6px 0;font-size:14px}
 .sh-b>.inner{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .saving{font-size:12px;color:var(--muted);min-width:64px;text-align:right}
 .ex{background:var(--card-bg);box-shadow:var(--card-hi);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -1356,13 +1358,14 @@ function startStepHTML(){
   <button class="btn ghost wide" data-act="blankstart">Add exercises one by one</button>`;
 }
 function sheetWorkout(){
+  if(S.edit.peek){const h=sheetPeek();if(h)return h}
   const w=S.edit.w;const start=S.edit.stage==="start";
   return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closew">${start?"Cancel":"Done"}</button><h2>${start?"New workout":"Workout"}</h2>${start?`<span class="saving"></span>`:`<span class="saving" id="savestate">${S.saveState}</span>`}</header>
-  <div class="sh-b"><div class="inner">
+  <div class="sh-b"${start?"":` data-swp="sheet"`}><div class="inner swp-in">
   <div class="wtitle"><div class="wname-row"><input id="w-name" class="wname" data-f="name" value="${esc(w.name)}" placeholder="Workout name" aria-label="Workout name" autocomplete="off">${EDIT_ICON}</div>
     <label class="datepill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span id="w-datetxt">${w.date?fmtD(w.date):"Pick a date"}</span><input id="w-date" type="date" data-f="date" value="${w.date}" aria-label="Workout date"></label></div>
   ${!start&&w.np&&window.Social&&Social.sharing&&Social.sharing()?`<div class="notice row between" style="font-size:14px"><span>Not on your feed yet.</span><button class="btn sm" data-act="postnp">Post to feed</button></div>`:""}
-  ${start?startStepHTML():`
+  ${start?startStepHTML():`${swpBar(swpNav("sheet"),"sheet")}
   ${w.items.map((it,i)=>itemHTML(it,i,w)).join("")}
   ${mvHint(w.items.length)}
   <button class="btn ghost wide" data-act="pick">+ Add exercise</button>
@@ -1397,10 +1400,11 @@ function summarize(e){
   return r;
 }
 function sheetSummary(){
+  if(S.edit.peek){const h=sheetPeek();if(h)return h}
   const r=S.edit.sum;const pct=v=>`${v>0?"+":""}${Math.round(v)}%`;
   const head=r.prs.length+r.reps.length?`${r.prs.length+r.reps.length} record${r.prs.length+r.reps.length>1?"s":""} today 🔥`:r.up>r.down?"More than last time 💪":r.up||r.same?"Logged. Keep pushing.":"Logged.";
   return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closesum">Close</button><h2>Workout done</h2><span style="width:48px"></span></header>
-  <div class="sh-b"><div class="inner">
+  <div class="sh-b" data-swp="sheet"><div class="inner swp-in">${swpBar(swpNav("sheet"),"sheet")}
   <div><div class="eyebrow">${fmtD(r.date)} · ${esc(r.name)}</div><h2 style="margin-top:4px">${head}</h2></div>
   <div class="statline"><div><span>Sets</span><b>${r.sets}</b></div><div><span>Volume ${U()}</span><b>${r.vol>=10000?Math.round(r.vol/1000)+"k":Math.round(r.vol).toLocaleString()}</b></div><div><span>vs last ${esc(r.name)}</span><b style="color:${r.volDelta==null?"var(--muted)":r.volDelta>=0?"var(--good)":"var(--warn)"}">${r.volDelta==null?"–":pct(r.volDelta)}</b></div></div>
   <div class="card"><div class="eyebrow" style="margin-bottom:4px">Sets vs last time</div><div class="row" style="gap:16px;font-size:15px"><span class="mk up">▲ ${r.up} beat</span><span class="mk same">= ${r.same} matched</span><span class="mk down">▼ ${r.down} below</span></div></div>
@@ -1505,7 +1509,7 @@ function routineCardHTML(){const x=S.edit.rt;if(!x)return"";
   <div class="stack" style="gap:4px;font-size:14px">${x.lines.slice(0,8).join("<br>")}${x.lines.length>8?`<br><span class="muted">+${x.lines.length-8} more</span>`:""}</div>
   <button class="btn" data-act="rtupd">Make this my ${esc(x.name)} routine</button>
   <div class="muted" style="font-size:12px">Saves today's exercises, order and number of sets. Leave it and the routine stays as it was.</div></div>`}
-function openSummary(e){const sum=summarize(e);if(!sum.sets)return false;S.edit={kind:"summary",sum,rt:routineOffer(e)};renderSheet();prepCard();return true}
+function openSummary(e){const sum=summarize(e);if(!sum.sets)return false;S.edit={kind:"summary",sum,wid:e.id,w:e.w,rt:routineOffer(e)};renderSheet();prepCard();return true}
 
 /* ---------- weekly summary document ----------
    A tall, paper-style image (1080 px wide, height follows the content) built on the phone from your own numbers:
@@ -1913,7 +1917,7 @@ function sheetHistory(){
 }
 
 /* ---------- version (shown in Backup) — bump on every push ---------- */
-const APP_VERSION="2026-12-30.1";
+const APP_VERSION="2026-12-31.1";
 
 /* ---------- backup ---------- */
 function themePref(){try{return localStorage.getItem(LS_PREFIX+"theme")||"dark"}catch(e){return "dark"}}
@@ -2383,6 +2387,100 @@ async function postRun(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;co
 function openWorkout(id){const w=S.workouts.find(x=>x.id===id);if(!w)return;S.edit={kind:"workout",id,w:JSON.parse(JSON.stringify({name:w.name,date:w.date,created:w.created,...(w.np?{np:true}:{}),...(w.rid?{rid:w.rid}:{}),items:w.items||[]})),saved:true};S.edit.w.items.forEach(it=>it.sets.forEach(s=>{if(s.w==null)s.w="";if(s.r==null)s.r=""}));S.confirm=null;S.saveState="Saved";renderSheet()}
 function rerenderSheetKeepScroll(){const b=document.querySelector("#sheet .sh-b");const y=b?b.scrollTop:0;renderSheet();const nb=document.querySelector("#sheet .sh-b");if(nb)nb.scrollTop=y}
 
+/* ---------- swipe to last time ----------
+   On your own workout (feed post, the workout sheet, "Workout done"): swipe right = the card from the last workout like it,
+   swipe left = back toward newer ones. Older days are shown as a read-only card, so a swipe can never change old numbers. */
+const EQ_MIN=.88; /* how alike two workouts' main-muscle sets must be (1 = same split) when names don't settle it */
+const eqName=n=>{const t=normName((n||"").replace(/[&+\/]/g," ").replace(/\band\b/gi," "));return /^(new|my|morning|afternoon|evening|night)?workout$/.test(t)?"":t};
+function eqInfo(w,m,all){ /* all = count empty set rows too (a workout just started from a routine) */
+  const v={},cd=new Set();let n=0;
+  (w.items||[]).forEach(it=>{const ex=m[it.ex]||{};
+    if(ex.cardio){if(all||(it.sets||[]).some(cardioDone))cd.add(it.ex);return}
+    const k=(it.sets||[]).filter(x=>x&&(all||parseInt(x.r)>0)).length;if(!k)return;n+=k;(ex.p||[]).forEach(q=>v[q]=(v[q]||0)+k)});
+  const name=eqName(w.name),r=(S.profile.routines||[]).find(x=>x.id===w.rid)||(name&&(S.profile.routines||[]).find(x=>eqName(x.name)===name));
+  return{v,cd,n,name,rid:r?r.id:w.rid||"",known:!!r,any:n>0||cd.size>0};
+}
+function eqSame(a,b){
+  if(!a.n||!b.n)return !a.n&&!b.n&&[...a.cd].some(x=>b.cd.has(x)); /* cardio only: same activity */
+  if((a.rid&&a.rid===b.rid)||(a.name&&a.name===b.name))return true;
+  if(a.known&&b.known)return false; /* two different saved routines */
+  let d=0,x=0,y=0;for(const k in a.v){x+=a.v[k]**2;d+=a.v[k]*(b.v[k]||0)}for(const k in b.v)y+=b.v[k]**2;
+  return x>0&&y>0&&d/Math.sqrt(x*y)>=EQ_MIN;
+}
+/* every workout like w, oldest first, with w itself in its place; i = where w is */
+function eqChain(w){
+  const m=exMap(),a=eqInfo(w,m,true);if(!a.any)return null;
+  const list=S.workouts.filter(o=>{if(o.id===w.id)return false;const b=eqInfo(o,m,false);return b.any&&eqSame(a,b)});
+  list.push(w);list.sort((p,q)=>p.date===q.date?(p.created||0)-(q.created||0):(p.date<q.date?-1:1));
+  return{list,i:list.indexOf(w)};
+}
+S.fswp={}; /* feed post id → workout shown instead */
+function swpNav(key){
+  if(!(window.Social&&Social.cardFor))return null;
+  const e=S.edit,sheet=key==="sheet";
+  const w=sheet?(e&&e.w&&(e.kind==="summary"||(e.kind==="workout"&&e.stage!=="start"))?{...e.w,id:e.kind==="summary"?e.wid:e.id}:null):S.workouts.find(x=>x.id===key);
+  const c=w&&eqChain(w);if(!c)return null;
+  const pk=sheet?e.peek:S.fswp[key];const at=pk?c.list.findIndex(x=>x.id===pk):-1;
+  return{list:c.list,home:c.i,at:at<0?c.i:at};
+}
+function swpBar(nav,key){
+  if(!nav||nav.list.length<2)return"";const o=nav.list[nav.at-1],n=nav.list[nav.at+1];
+  const b=(w,d,t)=>w?`<button class="txt" data-act="swp" data-k="${esc(key)}" data-d="${d}">${t}</button>`:"<span></span>";
+  return `<div class="swpbar">${b(o,-1,`‹ ${nav.at===nav.home?"Last time, ":""}${o?fmtShort(o.date):""}`)}${b(n,1,`${n?fmtShort(n.date):""} ›`)}</div>`;
+}
+function swpGo(key,dir){
+  const nav=swpNav(key),to=nav&&nav.list[nav.at+dir];if(!to)return false;
+  const home=nav.at+dir===nav.home;
+  if(key==="sheet"){const e=S.edit,box=$("#sheet .sh-b");if(!e.peek&&box)e.ptop=box.scrollTop;
+    e.peek=home?null:to.id;renderSheet();const nb=$("#sheet .sh-b");if(nb)nb.scrollTop=home?e.ptop||0:0}
+  else{if(home)delete S.fswp[key];else S.fswp[key]=to.id;const y=window.scrollY;renderView();window.scrollTo(0,y);
+    const el=swpEl(key),r=el&&el.getBoundingClientRect(); /* the new card can be much shorter: keep it on screen */
+    if(r&&r.bottom<innerHeight*.4)window.scrollBy(0,r.top-90)}
+  return true;
+}
+const swpEl=key=>[...document.querySelectorAll("[data-swp]")].find(x=>x.dataset.swp===key);
+function sheetPeek(){
+  const nav=swpNav("sheet");if(!nav||nav.at===nav.home){S.edit.peek=null;return""}
+  const w=nav.list[nav.at];
+  return `<div class="sheet"><header class="sh-h"><button class="txt" data-act="closepeek">Back</button><h2>${nav.at===nav.home-1?"Last time":fmtShort(w.date)}</h2><span style="width:48px"></span></header>
+  <div class="sh-b" data-swp="sheet"><div class="inner swp-in">${swpBar(nav,"sheet")}<div class="soc-feed">${Social.cardFor(w)}</div>
+  <button class="btn quiet wide" data-act="openwhist" data-id="${esc(w.id)}">Open this workout</button></div></div></div>`;
+}
+let swp=null;
+document.addEventListener("touchstart",e=>{
+  swp=null;if(e.touches.length>1)return;
+  const p=e.touches[0],z=e.target.closest&&e.target.closest("[data-swp]");
+  if(!z||p.clientX<20||p.clientX>innerWidth-20||(e.target.closest("input")&&e.target.closest("input")===document.activeElement))return; /* screen edges = the phone's own back swipe */
+  swp={z,key:z.dataset.swp,x:p.clientX,y:p.clientY,t:Date.now(),dx:0,on:false};
+},{passive:true});
+document.addEventListener("touchmove",e=>{
+  const s=swp;if(!s)return;if(e.touches.length>1||(mv&&mv.on)||!s.z.isConnected){swpDrop();return}
+  const p=e.touches[0];s.dx=p.clientX-s.x;const dy=p.clientY-s.y;
+  if(!s.on){if(Math.hypot(s.dx,dy)<10)return;if(Math.abs(s.dx)<Math.abs(dy)*1.3){swp=null;return}
+    s.nav=swpNav(s.key);if(!s.nav){swp=null;return}s.on=true;s.x0=s.dx;s.in=s.z.querySelector(".swp-in")}
+  if(e.cancelable)e.preventDefault();
+  const has=s.nav.list[s.nav.at+(s.dx>0?-1:1)],m=s.dx-s.x0;
+  if(s.in)s.in.style.transform=`translateX(${has?m:m*.2}px)`;
+},{passive:false});
+function swpDrop(){const s=swp;swp=null;if(s&&s.on&&s.in){s.in.style.transition="transform .18s";s.in.style.transform="";setTimeout(()=>{s.in.style.transition=""},200)}}
+function swpSlide(key,dir){ /* old card slides off, the other one slides in from the opposite side */
+  const calm=matchMedia("(prefers-reduced-motion:reduce)").matches,z=swpEl(key),el=z&&z.querySelector(".swp-in");
+  const enter=()=>{if(!swpGo(key,dir)||calm)return;const n=swpEl(key)?.querySelector(".swp-in");
+    if(n&&n.animate)n.animate([{transform:`translateX(${dir*60}%)`,opacity:.2},{transform:"none",opacity:1}],{duration:190,easing:"ease-out"})};
+  if(calm||!el||!el.animate){enter();return}
+  let done=false;const go=()=>{if(!done){done=true;enter()}};
+  el.animate([{transform:el.style.transform||"none"},{transform:`translateX(${-dir*100}%)`}],{duration:130,easing:"ease-in",fill:"forwards"}).onfinish=go;setTimeout(go,220);
+}
+document.addEventListener("touchend",e=>{
+  const s=swp;if(!s||!s.on){swp=null;return}
+  if(e.cancelable)e.preventDefault();
+  const dir=s.dx>0?-1:1,far=Math.abs(s.dx)>70||(Math.abs(s.dx)>35&&Date.now()-s.t<250);
+  if(far&&s.z.isConnected&&s.nav.list[s.nav.at+dir]){swp=null;swpSlide(s.key,dir);return}
+  if(far&&dir<0)toast(s.nav.list.length<2?"No earlier workout like this one yet":"That's the first one");
+  swpDrop();
+},{passive:false});
+document.addEventListener("touchcancel",swpDrop);
+
 /* ---------- hold to move ----------
    Press and hold an exercise (workout or routine editor) to drag it up or down. While it's held, every card shrinks to its
    title so the whole order fits on screen. The page is NOT redrawn until the drop: a redraw mid-touch loses the finger. */
@@ -2459,7 +2557,7 @@ document.addEventListener("click",async ev=>{
   if(t.classList.contains("mus")&&!t.dataset.act){S.selM=S.selM===t.dataset.m?null:t.dataset.m;renderView();return}
   const a=t.dataset.act,d=t.dataset;
   switch(a){
-    case"tab":S.tab=d.t;S.confirm=null;try{localStorage.setItem(LS_PREFIX+"tab",d.t)}catch(e){}render();window.scrollTo(0,0);break;
+    case"tab":S.tab=d.t;S.fswp={};S.confirm=null;try{localStorage.setItem(LS_PREFIX+"tab",d.t)}catch(e){}render();window.scrollTo(0,0);break;
     case"theme":setTheme(d.t);renderSheet();render();break;
     case"goal":if(tapGoal(d.k,d.v)){rerenderSheetKeepScroll();await saveProfile()}break;
     case"goalsopen":openSettings();$("#goals-card")?.scrollIntoView();break;
@@ -2483,6 +2581,8 @@ document.addEventListener("click",async ev=>{
     case"newwk":newWorkout(null);break;
     case"startr":newWorkout((S.profile.routines||[]).find(r=>r.id===d.id));break;
     case"openw":openWorkout(d.id);break;
+    case"swp":swpSlide(d.k,Number(d.d));break;
+    case"closepeek":{const e=S.edit;e.peek=null;renderSheet();const b=$("#sheet .sh-b");if(b)b.scrollTop=e.ptop||0;break}
     case"openwhist":{if(S.edit&&S.edit.kind==="workout")await flush(S.edit);S.layer=null;renderLayer();openWorkout(d.id);break}
     case"closew":{const e=S.edit;if(e.dirty&&e.w.items.length===0&&!e.saved)e.dirty=false;await flush(e);
       S.confirm=null; /* summarize() needs S.edit still pointing at this workout */
