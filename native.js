@@ -28,7 +28,7 @@
   /* ---------- Back button: closes the top thing on screen; false = nothing open, leave the app ---------- */
   window.lw8Back = () => {
     const tap = s => { const b = document.querySelector(s); if (b) b.click(); return !!b; };
-    if (tap('#soc-crop [data-cr="cancel"]') || tap("#soc-photo .ph-x")) return true;
+    if (tap('#ghost-cam [data-gc="close"]') || tap('#soc-crop [data-cr="cancel"]') || tap("#soc-photo .ph-x")) return true;
     const pick = document.getElementById("soc-pick"); if (pick && pick.childElementCount) { const b = pick.querySelector("button"); if (b) { b.click(); return true; } }
     if (document.getElementById("lw8hi")) { closeHi(); return true; }
     if (tap('#welcome [data-wl="later"]') || tap("#social-sheet .sh-h button") || tap('#sheet2 [data-act="closel"]')) return true;
