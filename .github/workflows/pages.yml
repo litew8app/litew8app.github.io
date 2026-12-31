@@ -53,5 +53,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # While Settings -> Pages -> Source is "Deploy from a branch", GitHub also publishes the raw repo on every push,
+      # without app-files.json or /beta/. Let that one finish first so this copy is the one that stays up.
+      - name: Go last if GitHub is also publishing the raw repo
+        continue-on-error: true
+        timeout-minutes: 8
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sleep 10
+          while gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=dynamic&per_page=10" \
+            --jq '.workflow_runs[] | select(.name=="pages build and deployment" and .status!="completed") | .id' | grep -q .; do
+            echo "waiting"; sleep 6
+          done
       - id: deployment
         uses: actions/deploy-pages@v4
