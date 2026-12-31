@@ -57,7 +57,7 @@ Everything except the social features works offline and without an account.
 - **Routines:** saved routines, shareable routine image, import from a friend, Hevy / Strong CSV import of past workouts.
 - **Week:** muscle map (male or female figure) colored by effective sets, weekly summary image, past summaries and
   compare, AI weekly report.
-- **Body:** body stats, progress photos with side-by-side compare and auto line-up.
+- **Body:** body stats, progress photos with pose filters, ghost-overlay camera, side-by-side compare and auto line-up.
 - **Sharing:** "Workout done" summary card through the phone's share menu.
 - **Social (needs an account):** friends by username, profiles with photos and milestones, feed with emoji reactions, comments and
   GIFs, challenges, notifications bell, phone push notifications, cloud backup, personal goals for the AI report.
@@ -71,9 +71,8 @@ Everything except the social features works offline and without an account.
 - iPhone friends use the web version, added to the Home Screen from Safari. Android users can use the web version or the Android app.
 - The Android app (`native/`) was built and released 2026-12-17; Shane has it on his own phone. It downloads new web code by itself, so a push to
   `main` reaches both versions. See "Android app". There is no iOS app.
-- Live version: 2026-12-28.5 (`APP_VERSION` in `index.html` is always the real answer).
-- `beta` (as of 2026-12-29) has two commits `main` doesn't: the weekly report that works without AI (2026-12-24.1 and .2, described in beta's
-  AGENTS.md). Not live yet. It is also 6 commits behind `main`, so merge `main` into `beta` before more work there.
+- Live version: 2026-12-30.1 (`APP_VERSION` in `index.html` is always the real answer). Backup tag `v2026-12-29.1` marks the previous known-good release (`e387bfa`).
+- `beta` (as of 2026-12-30) is synced with `main` and still holds the two unpublished commits for the weekly report that works without AI (2026-12-24.1 and .2, described in beta's AGENTS.md); Shane chose to leave that on `beta` for now.
 
 ## How it's built
 - Files: `index.html` (the app), `social.js` (social features, see Social), `sw.js` (offline copy; bump `CACHE` name when adding files to it),
@@ -184,6 +183,11 @@ Everything except the social features works offline and without an account.
   by shoulder-mid→hip-mid, or nose→shoulder-mid when hips aren't reliable. Shoulder width is never used (it grows).
   Tilt correction is capped at 12°. Nothing in the photo files changes. "Share side-by-side" draws a new JPEG.
   `sw.js` keeps vendor/ in its own cache (`VENDOR_CACHE`) so app updates don't force a re-download.
+- Photo ghost overlay & pose filters (2026-12-30): Photos tab has a horizontal `.chiprail` pose filter (`S.phPose`:
+  All / Front / Side / Back / Flex with counts) and a "Ghost overlay" camera (`openGhostCam()` / `closeGhostCam()` /
+  `ghostRefFor()`, `#ghost-cam`) that opens `getUserMedia` behind a translucent copy of the latest photo in the selected
+  pose (with opacity slider 0–75%, Front/Back flip, and Off/3s/5s self-timer). Saves a new full-quality JPEG via `shrink()`
+  without modifying the guide photo. Android Back button closes it cleanly (`native.js` `lw8Back()`).
 - Muscle map: the body shapes come from `tools/muscle-map/source.png`, a color-coded chart (one flat color per
   muscle group, made with ChatGPT). `tools/muscle-map/trace.py source.png out.js` traces it into the
   `BODY_VIEWS` block in `index.html` (front/back: outline, skin areas, muscle regions, detail lines).
@@ -210,7 +214,7 @@ Everything except the social features works offline and without an account.
   `--surface`/`--raise` #1c1c1e, `--line` #2c2c2e, white text, `--muted` #98989f, purple kept (`--accent` #a283ff, buttons #7f58f5; red was rejected because it
   collides with the muscle-map heat colors and reads as an error). Type everywhere (all themes): system font first (San Francisco on iPhone/Mac),
   then bundled Inter (`fonts/inter-var-opsz-latin.woff2`, one variable file with weight + optical-size axes, OFL, in `sw.js` precache, CACHE v14). Inter is tuned to look like SF ONLY off Apple devices: a head script adds class `x-inter` to <html> unless the UA is iPhone/iPad/Mac, and the `html.x-inter` rules set `opsz` (body 21, small labels 15, titles 32) and tiny tracking, from nanxstats/inter-optical-sizing + Apple's HIG tracking table. On Apple devices the real SF is used untouched (never set opsz or manual tracking on it, SF tracks itself). Do NOT bundle SF Pro: Apple's license forbids embedding/redistributing it and this repo is public; headings sentence-case bold, no uppercase labels, numbers in the
-  same font (no mono). It is one block at the end of the main <style> ("Apple Music look"). Colors only apply to Dark / Match-phone-when-dark.
+  same font (no mono). Colors only apply to Dark / Match-phone-when-dark. (Consolidated directly into the base `<style>` on 2026-12-30.)
 - Polish pass (2026-12-04, beta first): primary `.btn` = deeper purple gradient (#6d45f0→#5631d8)
   with WHITE text and a 1px top highlight, no outer glow (white on the lighter #8a63ff accent is too low-contrast; the
   light accent stays for links/tabs/chips). Theme (2026-12-04): Dark is the default (`data-theme="dark"` on <html>); Backup & look
@@ -238,6 +242,13 @@ Everything except the social features works offline and without an account.
   Feed | Challenges with a refresh icon (`.xtabs`); posts are `.xp` = 40px photo column + body (`.xp-b`: name, @user · day,
   then the workout, borderless reaction buttons, comments); "That's everything from the last 30 days" at the end.
   New boxes inside a view get this automatically; nested boxes (inside a card) keep their normal look.
+- Polish & UX pass (2026-12-30, Gemini/Antigravity, previewed on `beta` then cherry-picked to `main` as `2026-12-30.1`):
+  - **Visual & CSS fixes:** folded stacked legacy themes into one clean base/dark `<style>` and removed the dead `body::after` grain layer; set dark `theme-color` to `#000000` (was `#0d0f12`); switched `.seg button.on` and `.chip.on` to `--btn-bg` (`#7f58f5`) for readable white-on-purple contrast in dark mode; added `.btn:disabled` dimmed styling; fixed mobile Log row right-edge hairline gap (`width: auto` in roomy layout); centered `.sets .hd` headers over centered inputs; replaced raw `<input type="file">` controls (Backup import, Hevy/Strong CSV, Photos) with styled `.filebtn` pills; moved `Close` to top-left on `sheetSummary()` for consistency; added subtle pencil icon in `.wname-row` and trimmed duplicate "First time" / "after <Exercise>" copy on workout cards.
+  - **Week tab:** split muscle bars into trained muscles + collapsible `Untrained (N)` toggle (`S.showUntrained`, `data-act="untog"`).
+  - **Log tab:** added live `#log-q` search (`logMatch()`, `logListHTML()`) matching workout name, date, or exercises, plus `"Show more"` pagination past 60 workouts (`S.logLim`).
+  - **Exercise Picker:** switched muscle filter chips to a single-row horizontal `.chiprail`, added a **Recent** section (`recentExercises(6)`) above All exercises, and updated `#pk-body` in place on search input.
+  - **Exercise History:** added **Best reps by weight** chips (`sheetHistory()`) and made past session rows tappable (`data-act="openwhist"`) to jump straight to that workout.
+  - **Body Stats:** smart delta colors (`statDeltaColor()`: arms/chest/thighs up = green, bf/waist down = green, weight follows `S.profile.goals.main` or neutral), deduplicated `lineChart()` Y-axis ticks on tight ranges, and hid unused empty columns in the history table.
 - Neck (2026-12-10, Shane added neck curls): two muscle keys after traps in `MUSCLES`: `neck_front` "Neck (front)"
   (sternocleidomastoid, flexion) and `neck_back` "Neck (back)" (extensors). LIB: `neckcurl` Neck Curl (front),
   `neckext` Neck Extension (back, traps 2nd), `neckside` Side Neck Raise (front; back + traps 2nd), `neckharness` Neck Harness
@@ -490,6 +501,7 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 - **Built-in GIF search (KLIPY)** — Shane doesn't want to sign up for a GIF service; keyboard, paste and saved GIFs cover it. — 2026-12-09
 - **Set tags, plate calculator, workout notes, supersets, year in review, leaderboards** — none appealed to Shane. — 2026-12-10
 - **Custom domain** — the free GitHub organization address was used instead. — 2026-12-04
+- **Duplicate routine** — Shane passed on it. — 2026-12-30
 
 ## Open questions / next up
 - **Full iOS app** — being looked into since 2026-12-17. Nothing decided. See "iOS app" below.
@@ -497,7 +509,6 @@ one to the feed, showing real numbers and names). All nine phases are built and 
 - **Weekly report without AI**: on `beta`, waiting to go live (see "Current stage").
 - **Full backup of Firebase** (accounts and every document): the save and restore tools are on the `cloud-backup` branch of workout-data, tested only against a
   pretend Firebase and not switched on. Until then nothing holds a full copy of the shared data.
-- Progress-photo ghost overlay (planned after auto line-up).
 - Notifications: instant ones go through Cloudflare (see "Instant notifications"). The GitHub timer is only the backup and can run hours late.
 
 ### iOS app (exploring, started 2026-12-17)
@@ -589,6 +600,7 @@ The Android app's public Firebase ids (from google-services.json) are in `ANDROI
 - 2026-11-24 started as Iron Log, then SetRep. 2026-12-03 accounts, backup, friends, feed and challenges went live. 2026-12-04 renamed LITEW8 and
   moved to the litew8app organization. 2026-12-08 bell and phone push. 2026-12-10 profile photos, researched coach defaults, neck. 2026-12-13 My goals.
   2026-12-15 Apple Music look. 2026-12-17 Android app, instant notifications, two-way sync, Workout done cards in the feed. 2026-12-28 hold to move exercises.
+  2026-12-30 visual polish & UX pass (Exercise Picker rail + Recent, Log search/pagination, collapsible untrained muscles, smart Stats, History rep PRs + workout jump, Photos pose filters + ghost overlay; backup tag `v2026-12-29.1`).
 
 `index.html` started as a Claude artifact that saved through Claude's artifact runtime. That was replaced with
 on-device storage (IndexedDB) plus Export/Import, and it now works fully offline.
